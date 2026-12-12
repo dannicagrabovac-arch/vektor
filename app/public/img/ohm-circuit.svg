@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 260" role="img" aria-label="Kolo: baterija od 9 V, otpornik od 330 oma i LED dioda vezani redno">
+<g fill="none" stroke="#173753" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<path d="M90 60 H200"/><path d="M320 60 H430 V100"/><path d="M430 170 V210 H90 V150"/><path d="M90 60 V112"/>
+<path d="M200 60 l10 -16 l20 32 l20 -32 l20 32 l20 -32 l20 32 l10 -16" stroke="#EF476F" stroke-width="3.5"/>
+<path d="M66 112 H114" stroke-width="4"/><path d="M76 126 H104" stroke-width="7"/><path d="M90 126 V150"/>
+<path d="M410 100 H450 L430 135 Z" fill="#FFD9DA" stroke="#EF476F"/><path d="M410 135 H450"/><path d="M430 135 V170"/>
+<path d="M458 104 l18 -14 M470 90 h6 v6 M462 120 l18 -14 M474 106 h6 v6" stroke="#EF476F" stroke-width="2.5"/>
+</g>
+<g font-family="Plus Jakarta Sans, sans-serif" font-size="16" font-weight="700" fill="#173753">
+<text x="22" y="125">9 V</text><text x="226" y="104">R = 330 Ω</text><text x="372" y="160" text-anchor="end">LED</text>
+<text x="250" y="236" text-anchor="middle" font-size="14" font-weight="600" opacity=".75">struja I teče kroz celo kolo</text>
+</g></svg>

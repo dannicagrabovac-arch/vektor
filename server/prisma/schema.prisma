@@ -1,0 +1,391 @@
+// Vektor – šema baze (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN    // glavni server / admin panel
+  ORG      // nalog firme ili fakulteta
+  MENTOR   // mentor unutar organizacije
+  STUDENT  // učenik (sami prave nalog)
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED // pozvan, još nije postavio lozinku
+}
+
+enum OrgType {
+  COMPANY
+  FACULTY
+}
+
+enum OrgStatus {
+  ACTIVE
+  PENDING // čeka prvu prijavu
+}
+
+enum TreeKind {
+  GENERAL // opšte stablo, jedno za sve
+  PRIVATE // privatno stablo firme/fakulteta
+}
+
+enum EntryMode {
+  ALL  // svi učenici mogu da uđu
+  CODE // samo uz pozivni kod
+}
+
+enum NodeType {
+  START
+  LESSON
+  TASK
+  GOAL
+}
+
+enum NodeStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ProgressStatus {
+  IN_PROGRESS
+  DONE
+}
+
+enum SubmissionKind {
+  CODE
+  TEXT
+  FILE
+}
+
+enum SubmissionStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  RETURNED
+}
+
+enum PostCategory {
+  RADIONICA
+  PRAKSA
+  TAKMICENJE
+  KAMP
+  OTVORENA_VRATA
+}
+
+enum PostStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum QuestionStatus {
+  OPEN
+  ANSWERED
+  HIDDEN
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  passwordHash  String?
+  firstName     String
+  lastName      String
+  role          Role
+  status        UserStatus @default(ACTIVE)
+  orgId         String?
+  inviteToken   String?    @unique
+  inviteExpires DateTime?
+  createdAt     DateTime   @default(now())
+  lastLoginAt   DateTime?
+
+  org            Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  student        StudentProfile?
+  mentorBranches MentorBranch[]
+  memberships    TreeMembership[]
+  nodesAuthored  Node[]
+  progress       Progress[]
+  submissions    Submission[]   @relation("SubmissionOwner")
+  reviews        Submission[]   @relation("SubmissionReviewer")
+  comments       Comment[]
+  questions      Question[]     @relation("QuestionAuthor")
+  answers        Question[]     @relation("QuestionAnswerer")
+  posts          Post[]
+  savedPosts     SavedPost[]
+  talentsAsStudent Talent[]     @relation("TalentStudent")
+  talentsAsMentor  Talent[]     @relation("TalentMentor")
+  notifications  Notification[]
+
+  @@index([role])
+  @@index([orgId])
+}
+
+model StudentProfile {
+  userId       String   @id
+  school       String?
+  grade        String?
+  city         String?
+  phone        String?
+  shareContact Boolean  @default(true)
+  interests    String[]
+  xp           Int      @default(0)
+  streak       Int      @default(0)
+  lastActiveOn DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Organization {
+  id               String    @id @default(cuid())
+  name             String
+  type             OrgType
+  city             String?
+  email            String    @unique
+  website          String?
+  description      String?
+  logoUrl          String?
+  allowPrivateTree Boolean   @default(true)
+  postsNeedApproval Boolean  @default(false)
+  status           OrgStatus @default(PENDING)
+  createdAt        DateTime  @default(now())
+
+  users   User[]
+  tree    Tree?
+  nodes   Node[]
+  posts   Post[]
+  talents Talent[]
+}
+
+model Tree {
+  id          String    @id @default(cuid())
+  name        String
+  kind        TreeKind
+  description String?
+  orgId       String?   @unique
+  enabled     Boolean   @default(true)
+  entryMode   EntryMode @default(ALL)
+  joinCode    String?
+  createdAt   DateTime  @default(now())
+
+  org         Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  branches    Branch[]
+  nodes       Node[]
+  memberships TreeMembership[]
+}
+
+// Grana (npr. Tehnologija > Programiranje) ili deo privatnog stabla (npr. Embedded).
+model Branch {
+  id       String  @id @default(cuid())
+  treeId   String
+  parentId String?
+  name     String
+  position Int     @default(0)
+
+  tree     Tree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  parent   Branch?  @relation("BranchChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children Branch[] @relation("BranchChildren")
+  nodes    Node[]
+  mentors  MentorBranch[]
+
+  @@index([treeId])
+}
+
+model MentorBranch {
+  userId   String
+  branchId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+}
+
+model TreeMembership {
+  userId   String
+  treeId   String
+  joinedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tree Tree @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, treeId])
+}
+
+// Tačka na stablu: početak, lekcija, zadatak ili cilj grane.
+model Node {
+  id          String     @id @default(cuid())
+  treeId      String
+  branchId    String?
+  parentId    String?
+  type        NodeType
+  status      NodeStatus @default(PUBLISHED)
+  title       String
+  description String?
+  content     String?    // tekst lekcije/zadatka (jednostavan markdown)
+  xp          Int        @default(0)
+  minutes     Int        @default(0)
+  difficulty  String?
+  required    Boolean    @default(true)
+  x           Float      // pozicija na mapi 0..1000
+  y           Float      // pozicija na mapi 0..700
+  config      Json?      // zadatak: { kinds, criteria, sample }, lekcija: { quiz }
+  authorId    String?
+  orgId       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  tree        Tree          @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  branch      Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  parent      Node?         @relation("NodeChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Node[]        @relation("NodeChildren")
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  org         Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  progress    Progress[]
+  submissions Submission[]
+  questions   Question[]
+
+  @@index([treeId])
+  @@index([authorId])
+}
+
+model Progress {
+  userId      String
+  nodeId      String
+  status      ProgressStatus @default(IN_PROGRESS)
+  xpAwarded   Int            @default(0)
+  startedAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  completedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Node @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, nodeId])
+  @@index([completedAt])
+}
+
+model Submission {
+  id         String           @id @default(cuid())
+  nodeId     String
+  userId     String
+  kind       SubmissionKind   @default(CODE)
+  language   String?
+  content    String?
+  fileName   String?
+  fileUrl    String?
+  status     SubmissionStatus @default(DRAFT)
+  attempt    Int              @default(1)
+  reviewerId String?
+  reviewedAt DateTime?
+  xpAwarded  Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  node     Node      @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  user     User      @relation("SubmissionOwner", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User?     @relation("SubmissionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  comments Comment[]
+
+  @@index([nodeId, status])
+  @@index([userId, nodeId])
+}
+
+model Comment {
+  id           String   @id @default(cuid())
+  submissionId String
+  authorId     String
+  body         String
+  createdAt    DateTime @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  author     User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+}
+
+model Question {
+  id           String         @id @default(cuid())
+  nodeId       String
+  userId       String
+  body         String
+  answer       String?
+  answeredById String?
+  answeredAt   DateTime?
+  status       QuestionStatus @default(OPEN)
+  reported     Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+
+  node       Node  @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  user       User  @relation("QuestionAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  answeredBy User? @relation("QuestionAnswerer", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([nodeId])
+}
+
+// Objave u "Prilikama" (opportunities corner).
+model Post {
+  id          String       @id @default(cuid())
+  orgId       String
+  authorId    String?
+  title       String
+  category    PostCategory
+  description String
+  eventDate   DateTime?
+  dateLabel   String?
+  place       String?
+  note        String?
+  applyUrl    String?
+  featured    Boolean      @default(false)
+  status      PostStatus   @default(APPROVED)
+  createdAt   DateTime     @default(now())
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  author User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  saved  SavedPost[]
+
+  @@index([status, createdAt])
+}
+
+model SavedPost {
+  userId String
+  postId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+}
+
+// Učenik koga je mentor zabeležio kao talenat u ime organizacije.
+model Talent {
+  id        String   @id @default(cuid())
+  orgId     String
+  studentId String
+  mentorId  String?
+  createdAt DateTime @default(now())
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  student User         @relation("TalentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  mentor  User?        @relation("TalentMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+
+  @@unique([orgId, studentId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  text      String
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
