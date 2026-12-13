@@ -261,4 +261,5 @@ Više: [docs/security.md](docs/security.md).
 | [docs/domain.md](docs/domain.md) | Stablo, statusi, XP, hintovi, odobravanja |
 | [docs/frontend.md](docs/frontend.md) | Aplikacije, rute, deljeni kod, stilovi |
 | [docs/security.md](docs/security.md) | Autentikacija, autorizacija, zaštite |
+| [docs/load-testing.md](docs/load-testing.md) | Test opterećenja (Apache Benchmark), rezultati i skaliranje |
 | [docs/contributing.md](docs/contributing.md) | Konvencije i tok rada |
