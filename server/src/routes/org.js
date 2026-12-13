@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, inviteData, inviteUrl } from '../util.js';
+import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree } from '../util.js';
 
 const router = Router();
 
@@ -55,7 +55,7 @@ router.put('/profile', async (req, res) => {
 router.get('/overview', async (req, res) => {
   const orgId = req.user.orgId;
   const org = await prisma.organization.findUnique({ where: { id: orgId } });
-  const general = await prisma.tree.findFirst({ where: { kind: 'GENERAL' } });
+  const general = await getGeneralTree();
   const tree = await loadTree(orgId);
 
   const mentors = await prisma.user.findMany({
@@ -193,7 +193,7 @@ router.put('/tree', async (req, res) => {
   const org = await prisma.organization.findUnique({ where: { id: req.user.orgId }, include: { tree: true } });
   if (!org.allowPrivateTree) throw httpError(403, 'Administrator nije omogućio privatno stablo za vašu organizaciju.');
   let tree = org.tree;
-  if (!tree) tree = await prisma.tree.create({ data: { orgId: org.id, name: `${org.name} Akademija`, kind: 'PRIVATE', enabled: false } });
+  if (!tree) tree = await createTree({ orgId: org.id, name: `${org.name} Akademija`, kind: 'PRIVATE', enabled: false });
   const entryMode = d.entryMode ?? tree.entryMode;
   let joinCode = d.joinCode === undefined ? tree.joinCode : d.joinCode || null;
   if (entryMode === 'CODE' && !joinCode) joinCode = Math.random().toString(36).slice(2, 8).toUpperCase();

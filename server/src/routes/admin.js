@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, inviteData, inviteUrl } from '../util.js';
+import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree } from '../util.js';
 
 const router = Router();
 const isCompany = (t) => t === 'COMPANY';
@@ -105,7 +105,7 @@ router.put('/orgs/:id', async (req, res) => {
     await tx.user.updateMany({ where: { orgId: org.id, role: 'ORG' }, data: { firstName: d.name } });
     if (!d.allowPrivateTree && org.tree) await tx.tree.update({ where: { id: org.tree.id }, data: { enabled: false } });
     if (d.allowPrivateTree && !org.tree) {
-      await tx.tree.create({ data: { orgId: org.id, name: isCompany(d.type) ? `${d.name} Akademija` : d.name, kind: 'PRIVATE', enabled: false } });
+      await createTree({ orgId: org.id, name: isCompany(d.type) ? `${d.name} Akademija` : d.name, kind: 'PRIVATE', enabled: false }, tx);
     }
     return o;
   });
@@ -129,7 +129,7 @@ router.post('/orgs/:id/invite', async (req, res) => {
 
 // ===== Korisnici =====
 router.get('/users', async (req, res) => {
-  const role = ['ADMIN', 'ORG', 'MENTOR', 'STUDENT'].includes(req.query.role) ? req.query.role : undefined;
+  const role = ['ORG', 'MENTOR', 'STUDENT'].includes(req.query.role) ? req.query.role : undefined;
   const q = String(req.query.q || '').trim();
   const users = await prisma.user.findMany({
     where: {
@@ -158,7 +158,6 @@ router.delete('/users/:id', async (req, res) => {
   if (req.params.id === req.user.id) throw httpError(400, 'Ne možeš da obrišeš sopstveni nalog.');
   const u = await prisma.user.findUnique({ where: { id: req.params.id } });
   if (!u) throw httpError(404, 'Korisnik ne postoji.');
-  if (u.role === 'ADMIN') throw httpError(400, 'Administratorski nalog se ne briše ovde.');
   if (u.role === 'ORG') throw httpError(400, 'Nalog organizacije se briše brisanjem organizacije.');
   await prisma.user.delete({ where: { id: u.id } });
   res.json({ ok: true });
@@ -166,7 +165,7 @@ router.delete('/users/:id', async (req, res) => {
 
 // ===== Opšte stablo: grane =====
 router.get('/branches', async (_req, res) => {
-  const tree = await prisma.tree.findFirst({ where: { kind: 'GENERAL' } });
+  const tree = await getGeneralTree();
   const branches = await prisma.branch.findMany({ where: { treeId: tree.id }, orderBy: [{ position: 'asc' }, { name: 'asc' }], include: { _count: { select: { nodes: true } } } });
   res.json({
     treeId: tree.id,
@@ -176,7 +175,7 @@ router.get('/branches', async (_req, res) => {
 
 router.post('/branches', async (req, res) => {
   const d = parse(z.object({ name: z.string().trim().min(2, 'Naziv je prekratak.').max(60), parentId: z.string().nullish() }), req.body);
-  const tree = await prisma.tree.findFirst({ where: { kind: 'GENERAL' } });
+  const tree = await getGeneralTree();
   if (d.parentId) {
     const p = await prisma.branch.findFirst({ where: { id: d.parentId, treeId: tree.id } });
     if (!p) throw httpError(404, 'Nadređena grana ne postoji.');

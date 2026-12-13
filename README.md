@@ -28,6 +28,6 @@ U dev režimu su origin-i različiti, pa se osoblje prijavljuje posebno na admin
 | Mentor | jelena.m@volta.primer |
 | Učenik | ana.n@primer.rs |
 
-**Admin panel** ima posebnu stranicu za ulaz: `/admin`. Prijavljuje se samo šifrom koja je u `server/.env` kao `ADMIN_PASSWORD` (admin nalog se ne prijavljuje preko običnog logina).
+**Admin panel** ima posebnu stranicu za ulaz: `/admin`. Prijavljuje se samo šifrom koja je u `server/.env` kao `ADMIN_PASSWORD` . Admin nema nalog u bazi: šifra daje JWT koji važi 2 sata i otvara sve admin funkcije.
 
 Pozivnice nemaju slanje mejla: link `http://localhost:<PORT>/postavi-lozinku/<token>` (PORT iz `server/.env`) se vraća u odgovoru i ispisuje u logu servera.

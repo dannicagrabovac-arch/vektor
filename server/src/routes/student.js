@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireRole } from '../auth.js';
-import { httpError, parse, levelInfo, computeStatuses, awardXp, MIN_LEVEL_TO_ASK } from '../util.js';
+import { httpError, parse, levelInfo, computeStatuses, awardXp, MIN_LEVEL_TO_ASK, getGeneralTree } from '../util.js';
 
 const router = Router();
 const S = requireRole('STUDENT');
@@ -10,7 +10,7 @@ const fullName = (u) => `${u.firstName} ${u.lastName}`.trim();
 const label = (b) => (b ? (b.parent ? `${b.parent.name} · ${b.name}` : b.name) : '');
 
 async function ensureGeneral(userId) {
-  const g = await prisma.tree.findFirst({ where: { kind: 'GENERAL' } });
+  const g = await getGeneralTree();
   await prisma.treeMembership.upsert({ where: { userId_treeId: { userId, treeId: g.id } }, create: { userId, treeId: g.id }, update: {} });
   return g;
 }

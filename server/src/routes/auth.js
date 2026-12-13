@@ -4,8 +4,8 @@ import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { signToken, requireAuth } from '../auth.js';
-import { httpError, parse, publicUser, levelInfo } from '../util.js';
+import { signToken, signAdminToken, requireAuth, ADMIN_USER } from '../auth.js';
+import { httpError, parse, publicUser, levelInfo, getGeneralTree } from '../util.js';
 
 const router = Router();
 
@@ -60,7 +60,7 @@ router.post('/register', limiter, async (req, res) => {
     req.body,
   );
   if (await prisma.user.findUnique({ where: { email: d.email } })) throw httpError(409, 'Nalog sa ovim emailom već postoji.');
-  const general = await prisma.tree.findFirst({ where: { kind: 'GENERAL' } });
+  const general = await getGeneralTree();
   const user = await prisma.user.create({
     data: {
       email: d.email,
@@ -86,8 +86,6 @@ router.post('/login', limiter, async (req, res) => {
   if (!user) throw bad;
   if (!user.passwordHash) throw httpError(403, 'Nalog još nema lozinku. Otvori link iz pozivnice da je postaviš.');
   if (!(await bcrypt.compare(d.password, user.passwordHash))) throw bad;
-  // administrator se prijavljuje samo preko posebne stranice
-  if (user.role === 'ADMIN') throw bad;
   if (d.role && user.role !== d.role) throw httpError(403, `Ovaj nalog nije nalog ${ROLE_NAME[d.role]}. Izaberi pravu vrstu naloga iznad.`);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   res.json({ token: signToken(user), user: await userPayload(user.id) });
@@ -108,13 +106,12 @@ router.post('/admin-login', adminLimiter, async (req, res) => {
   const secret = process.env.ADMIN_PASSWORD;
   if (!secret) throw httpError(503, 'Admin šifra nije podešena. Postavi ADMIN_PASSWORD u server/.env fajlu.');
   if (!crypto.timingSafeEqual(digest(d.password), digest(secret))) throw httpError(401, 'Pogrešna šifra.');
-  const admin = await prisma.user.findFirst({ where: { role: 'ADMIN' }, orderBy: { createdAt: 'asc' } });
-  if (!admin) throw httpError(500, 'U bazi nema admin naloga. Pokreni npm run seed.');
-  await prisma.user.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
-  res.json({ token: signToken(admin), user: await userPayload(admin.id) });
+  // admin nema nalog u bazi: dobija JWT koji važi 2 sata
+  res.json({ token: signAdminToken(), user: publicUser(ADMIN_USER), expiresIn: '2h' });
 });
 
 router.get('/me', requireAuth, async (req, res) => {
+  if (req.user.virtual) return res.json({ user: publicUser(req.user) });
   res.json({ user: await userPayload(req.user.id) });
 });
 
@@ -144,6 +141,7 @@ const avatarUrl = z
   .nullable();
 
 router.put('/profile', requireAuth, async (req, res) => {
+  if (req.user.virtual) throw httpError(403, 'Administrator nema profil u bazi.');
   const d = parse(
     z.object({
       firstName: z.string().trim().min(1, 'Unesi ime.').max(60).optional(),
@@ -174,6 +172,7 @@ router.put('/profile', requireAuth, async (req, res) => {
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {
+  if (req.user.virtual) throw httpError(403, 'Administrator se prijavljuje šifrom iz .env fajla.');
   const d = parse(z.object({ current: z.string().min(1), password }), req.body);
   if (!req.user.passwordHash || !(await bcrypt.compare(d.current, req.user.passwordHash))) throw httpError(400, 'Trenutna lozinka nije tačna.');
   await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(d.password, 10) } });

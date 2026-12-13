@@ -58,7 +58,6 @@ async function main() {
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   // ===== Admin =====
-  await prisma.user.create({ data: { email: 'admin@vektor.rs', passwordHash: hash, firstName: 'Administrator', lastName: 'Vektora', role: 'ADMIN' } });
 
   // ===== Organizacije + mentori =====
   const orgDefs = [
@@ -291,7 +290,7 @@ async function main() {
   await prisma.post.create({ data: { orgId: org.nimbus.id, authorId: mentor.luka.id, category: 'RADIONICA', title: 'Uvod u cloud za srednjoškolce', description: 'Dvočasovna radionica o tome šta je cloud i kako se postavlja prva aplikacija.', dateLabel: '15. mart, 16h', place: 'Online', status: 'PENDING' } });
 
   console.log('\nSeed gotov. Svi nalozi imaju lozinku: ' + PASSWORD);
-  console.log('  admin:    admin@vektor.rs');
+  console.log('  admin:    nema naloga u bazi, ulaz na /admin sa ADMIN_PASSWORD iz .env');
   console.log('  firma:    kontakt@volta.primer   (Volta Systems)');
   console.log('  mentor:   jelena.m@volta.primer');
   console.log('  učenik:   ana.n@primer.rs');

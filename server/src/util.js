@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { prisma } from './db.js';
 
 export class HttpError extends Error {
   constructor(status, message, details) {
@@ -142,6 +143,26 @@ export async function awardXp(tx, userId, xp) {
     else if (diff > 1) streak = 1;
   }
   await tx.studentProfile.update({ where: { userId }, data: { xp: { increment: xp }, streak, lastActiveOn: today } });
+}
+
+// Svako stablo ima početnu tačku (Start). Stablo se pravi samo kada zatreba, nikakvi demo podaci se ne dodaju.
+export async function createTree(data, client = prisma) {
+  const tree = await client.tree.create({ data });
+  await client.node.create({ data: { treeId: tree.id, type: 'START', title: 'Start', x: 500, y: 350 } });
+  return tree;
+}
+
+// Opšte stablo je jedno za sve; ako ne postoji (prazna baza), pravi se prazno.
+let creatingGeneral = null; // da paralelni zahtevi ne naprave dva opšta stabla
+export async function getGeneralTree(client = prisma) {
+  const existing = await client.tree.findFirst({ where: { kind: 'GENERAL' } });
+  if (existing) return existing;
+  if (!creatingGeneral) {
+    creatingGeneral = createTree({ name: 'Opšte stablo', kind: 'GENERAL', description: 'Zajedničko stablo za sve učenike.' }).finally(() => {
+      creatingGeneral = null;
+    });
+  }
+  return creatingGeneral;
 }
 
 // Link za postavljanje lozinke (nema slanja mejlova – link se vraća adminu/firmi i ispisuje u konzoli).

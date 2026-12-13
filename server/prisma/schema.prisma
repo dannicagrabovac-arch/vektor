@@ -10,7 +10,7 @@ datasource db {
 }
 
 enum Role {
-  ADMIN    // glavni server / admin panel
+  // admin nema nalog u bazi: ulazi šifrom iz .env i dobija JWT (vidi src/auth.js)
   ORG      // nalog firme ili fakulteta
   MENTOR   // mentor unutar organizacije
   STUDENT  // učenik (sami prave nalog)

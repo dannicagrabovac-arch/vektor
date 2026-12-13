@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, placeNewNode, awardXp } from '../util.js';
+import { httpError, parse, placeNewNode, awardXp, getGeneralTree } from '../util.js';
 
 const router = Router();
 
@@ -209,6 +209,7 @@ router.post('/students/:id/message', async (req, res) => {
 
 // ===== Stabla za izbor mesta nove tačke =====
 router.get('/trees', async (req, res) => {
+  await getGeneralTree();
   const trees = await prisma.tree.findMany({
     where: { OR: [{ kind: 'GENERAL' }, { orgId: req.user.orgId }] },
     include: { branches: { include: { parent: true }, orderBy: { position: 'asc' } }, nodes: { orderBy: { createdAt: 'asc' } } },
