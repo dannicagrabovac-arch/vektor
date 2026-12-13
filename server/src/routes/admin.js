@@ -220,7 +220,7 @@ router.get('/trees/:id/map', async (req, res) => {
   if (!tree || tree.kind !== 'GENERAL') throw httpError(404, 'Stablo ne postoji.');
   const [nodes, pend] = await Promise.all([
     prisma.node.findMany({ where: { treeId: tree.id }, include: { branch: { include: { parent: true } }, org: true } }),
-    prisma.changeRequest.findMany({ where: { status: 'PENDING', node: { treeId: tree.id } }, select: { nodeId: true, kind: true } }),
+    prisma.changeRequest.findMany({ where: { status: 'PENDING', node: { treeId: tree.id } }, select: { id: true, nodeId: true, kind: true, cascade: true } }),
   ]);
   const pendMap = new Map(pend.map((r) => [r.nodeId, r.kind]));
   const label = (b) => (b ? (b.parent ? `${b.parent.name} · ${b.name}` : b.name) : '');
@@ -241,6 +241,7 @@ router.get('/trees/:id/map', async (req, res) => {
       own: true,
       mine: false,
       pending: pendMap.get(n.id) || null,
+      requests: pend.filter((r) => r.nodeId === n.id).map((r) => ({ id: r.id, kind: r.kind, cascade: r.cascade })),
     })),
   });
 });

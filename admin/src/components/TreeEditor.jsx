@@ -135,6 +135,20 @@ export default function TreeEditor({ treeId, onAdd, base = '/mentor', disabledId
       setAsk({ n, cascade: false, sub: [], parent: data.all[n.p], child: kids[0] ? data.all[kids[0]] : null });
     }
   };
+  // Admin odmah odobrava (ili odbija) zahtev mentora za izabranu tačku, bez odlaska u Moderaciju
+  const decide = async (req, action) => {
+    setBusy(true);
+    try {
+      await api.post(`/admin/changes/${req.id}`, { action });
+      toast(action === 'approve' ? (req.kind === 'DELETE' ? 'Brisanje je odobreno i primenjeno.' : 'Izmena je odobrena i primenjena.') : 'Zahtev je odbijen.');
+      if (action === 'approve' && req.kind === 'DELETE') setSel(null);
+      load();
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
   const doDelete = async () => {
     setBusy(true);
     try {
@@ -227,6 +241,12 @@ export default function TreeEditor({ treeId, onAdd, base = '/mentor', disabledId
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             {onAdd && s.t !== 'G' && <button className="btn sm pri" onClick={() => addChild(s)}><Icon name="plus" size={14} /> Dodaj sledeću</button>}
             {showEdit && (isAdmin || s.mine) && (s.t === 'L' || s.t === 'Z') && <Link className="btn sm" to={`${isAdmin ? '/admin' : '/mentor'}/tacka/${s.id}`}><Icon name="edit" size={14} /> {approval ? 'Zatraži izmenu' : 'Uredi'}</Link>}
+            {isAdmin && s.requests?.map((r) => (
+              <span key={r.id} style={{ display: 'contents' }}>
+                <button className="btn sm" style={{ background: 'var(--greenSoft)', color: 'var(--greenFg)', borderColor: 'transparent' }} disabled={busy} onClick={() => decide(r, 'approve')}><Icon name="check" size={14} /> {r.kind === 'DELETE' ? 'Odobri brisanje' : 'Odobri izmenu'}</button>
+                <button className="btn sm" disabled={busy} onClick={() => decide(r, 'reject')}>Odbij</button>
+              </span>
+            ))}
             {s.own && s.t !== 'S' && <button className="btn sm danger" onClick={() => askDelete(s)}><Icon name="trash" size={14} /> {approval ? 'Zatraži brisanje' : 'Obriši'}</button>}
           </div>
         </section>
