@@ -6,11 +6,11 @@ import { useAuth } from '../lib/auth';
 
 // Zajednički "shell" sa bočnom trakom (admin, firma, mentor i učenik).
 // groups: [{ title, items: [{ to, icon, label, count?, end?, hash? }] }]
-export default function Shell({ groups, me, home = '/', children, logoutTo = '/prijava' }) {
+export default function Shell({ groups, me, home = '/', children, logoutTo = '/prijava', lock = false }) {
   const { dark, toggle } = useTheme();
   const { logout } = useAuth();
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
+    <div className="appshell" style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
       <aside className="side" style={{ flex: '1 1 248px', maxWidth: 264 }}>
         <Link className="brand" to={home} aria-label="Vektor početna">
           <Logo size={40} />
@@ -47,7 +47,7 @@ export default function Shell({ groups, me, home = '/', children, logoutTo = '/p
           {me}
         </div>
       </aside>
-      <main className="mainpad" style={{ flex: '999 1 560px', minWidth: 0, padding: '26px 32px 44px', display: 'flex', flexDirection: 'column', gap: 22 }}>
+      <main className={`mainpad${lock ? ' lock' : ''}`} style={{ flex: '999 1 560px', minWidth: 0, padding: '26px 32px 44px', display: 'flex', flexDirection: 'column', gap: 22 }}>
         {children}
       </main>
     </div>

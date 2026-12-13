@@ -5,7 +5,7 @@ import Avatar from '@shared/components/Avatar';
 import Markdown, { parseHeadings } from '@shared/components/Markdown';
 import { api } from '@shared/lib/api';
 import { useToast } from '@shared/lib/toast';
-import { timeAgo } from '@shared/lib/utils';
+import { timeAgo, scrollMainTo, scrollRoot } from '@shared/lib/utils';
 import StudentShell from '../StudentShell.jsx';
 import { useSummary } from '../StudentLayout.jsx';
 
@@ -30,7 +30,7 @@ export default function NodePage() {
   useEffect(() => {
     setD(null);
     load();
-    window.scrollTo(0, 0);
+    scrollMainTo(0);
   }, [load]);
 
   if (err)
@@ -415,13 +415,16 @@ function Lesson({ d, reload, toast }) {
   const solved = fb?.correct || d.done;
 
   useEffect(() => {
+    const root = scrollRoot();
     const f = () => {
-      const h = document.documentElement.scrollHeight - window.innerHeight;
-      setScrolled(h > 0 ? Math.min(100, Math.round((window.scrollY / h) * 100)) : 100);
+      const el = root === window ? document.documentElement : root;
+      const h = el.scrollHeight - (root === window ? window.innerHeight : el.clientHeight);
+      const y = root === window ? window.scrollY : el.scrollTop;
+      setScrolled(h > 0 ? Math.min(100, Math.round((y / h) * 100)) : 100);
     };
     f();
-    window.addEventListener('scroll', f, { passive: true });
-    return () => window.removeEventListener('scroll', f);
+    root.addEventListener('scroll', f, { passive: true });
+    return () => root.removeEventListener('scroll', f);
   }, []);
 
   const answer = async (i) => {

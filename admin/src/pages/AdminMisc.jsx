@@ -176,18 +176,20 @@ export function AdminSettings() {
     }
   };
   return (
-    <AdminShell>
-      <header style={{ display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'center' }}>
-        <h1 style={{ fontSize: 30, fontWeight: 800 }}>Podešavanja</h1>
-        <p className="muted">Nalog administratora.</p>
-      </header>
-      <form className="card" onSubmit={save} style={{ width: '100%', maxWidth: 460, margin: '0 auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 800, textAlign: 'center' }}>Promena lozinke</h2>
-        {err && <div className="errbox" role="alert">{err}</div>}
-        <div className="fld"><label className="lbl" htmlFor="c1">Trenutna lozinka</label><input className="inp" id="c1" type="password" autoComplete="current-password" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} required /></div>
-        <div className="fld"><label className="lbl" htmlFor="c2">Nova lozinka</label><input className="inp" id="c2" type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /><span className="hint">Najmanje 8 znakova, slova i bar jedan broj.</span></div>
-        <button className="btn pri" style={{ alignSelf: 'center' }}>Sačuvaj lozinku</button>
-      </form>
+    <AdminShell lock>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 28, minHeight: 0 }}>
+        <header style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'center' }}>
+          <h1 style={{ fontSize: 36, fontWeight: 800 }}>Podešavanja</h1>
+          <p className="muted" style={{ fontSize: 16 }}>Nalog administratora.</p>
+        </header>
+        <form className="card" onSubmit={save} style={{ width: '100%', maxWidth: 540, padding: 34, display: 'flex', flexDirection: 'column', gap: 20, fontSize: 16 }}>
+          <h2 style={{ fontSize: 22, fontWeight: 800, textAlign: 'center' }}>Promena lozinke</h2>
+          {err && <div className="errbox" role="alert">{err}</div>}
+          <div className="fld"><label className="lbl" htmlFor="c1">Trenutna lozinka</label><input className="inp" id="c1" type="password" autoComplete="current-password" style={{ minHeight: 52, fontSize: 16 }} value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} required /></div>
+          <div className="fld"><label className="lbl" htmlFor="c2">Nova lozinka</label><input className="inp" id="c2" type="password" autoComplete="new-password" style={{ minHeight: 52, fontSize: 16 }} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /><span className="hint" style={{ fontSize: 13.5 }}>Najmanje 8 znakova, slova i bar jedan broj.</span></div>
+          <button className="btn pri" style={{ alignSelf: 'center', minHeight: 50, padding: '0 28px', fontSize: 16 }}>Sačuvaj lozinku</button>
+        </form>
+      </div>
     </AdminShell>
   );
 }

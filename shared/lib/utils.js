@@ -31,6 +31,14 @@ export const timeAgo = (d) => {
   return fmtDate(d);
 };
 
+// Na širim ekranima se skroluje samo sadržaj (.mainpad), a ne cela stranica.
+export const scrollRoot = () => document.querySelector('.appshell > .mainpad') || window;
+export const scrollMainTo = (top = 0) => {
+  const el = scrollRoot();
+  if (el === window) window.scrollTo(0, top);
+  else el.scrollTop = top;
+};
+
 export const levelInfo = (xp = 0) => {
   // nivo L počinje na 75·L·(L−1) XP  (1:0, 2:150, 3:450, 4:900, 5:1500 …)
   let level = 1;

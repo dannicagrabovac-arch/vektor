@@ -281,3 +281,27 @@ body{margin:0}
 /* podstavke menija (npr. Mentori, Stabla, Talenti ispod Pregled) */
 .navi.sub{margin-left:18px;width:calc(100% - 18px);min-height:38px;font-size:14px}
 .navi.sub svg{width:16px;height:16px}
+
+/* ===== Moderne tanke trake za skrolovanje ===== */
+:root,.vk{--sbThumb:rgba(23,55,83,.26);--sbHover:rgba(23,55,83,.5)}
+.vk.dark{--sbThumb:rgba(184,216,216,.24);--sbHover:rgba(184,216,216,.5)}
+@supports selector(::-webkit-scrollbar){
+  *::-webkit-scrollbar{width:9px;height:9px}
+  *::-webkit-scrollbar-track{background:transparent}
+  *::-webkit-scrollbar-thumb{background:var(--sbThumb);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+  *::-webkit-scrollbar-thumb:hover{background:var(--sbHover);background-clip:padding-box;border:2px solid transparent}
+  *::-webkit-scrollbar-corner{background:transparent}
+}
+@supports not selector(::-webkit-scrollbar){
+  *{scrollbar-width:thin;scrollbar-color:var(--sbThumb) transparent}
+}
+
+/* ===== Izgled aplikacije: bočna traka i sadržaj se skroluju odvojeno (na širim ekranima) ===== */
+@media (min-width:821px){
+  .appshell{height:100vh;min-height:0!important;flex-wrap:nowrap!important;overflow:hidden}
+  .appshell>.side{height:100vh;flex:0 0 264px!important;max-width:264px;overflow-y:auto;overflow-x:hidden;box-sizing:border-box}
+  .appshell>.mainpad{height:100vh;min-width:0;overflow-y:auto!important;overflow-x:hidden!important;box-sizing:border-box}
+}
+
+/* stranica bez skrolovanja (npr. Podešavanja): sadržaj ostaje na mestu */
+@media (min-width:821px){.appshell>.mainpad.lock{overflow:hidden!important}}

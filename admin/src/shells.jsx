@@ -7,16 +7,17 @@ import { APP_URL } from './config.js';
 
 const LOGIN = `${APP_URL}prijava`;
 
-export function AdminShell({ children, moderation = 0 }) {
+export function AdminShell({ children, moderation = 0, lock = false }) {
   return (
     <Shell
       home="/admin/organizacije"
       logoutTo="/admin"
+      lock={lock}
       groups={[
         {
           items: [
             { to: '/admin/organizacije', icon: 'building', label: 'Organizacija', end: true },
-            { to: '/admin/organizacije/nova', icon: 'plus', label: 'Nova organizacija' },
+            { to: '/admin/organizacije/nova', icon: 'plus', label: 'Nova organizacija', sub: true },
             { to: '/admin/korisnici', icon: 'users', label: 'Korisnici' },
             { to: '/admin/stablo', icon: 'branch', label: 'Opšte stablo' },
             { to: '/admin/moderacija', icon: 'shield', label: 'Moderacija', count: moderation },
