@@ -5,7 +5,7 @@ import Icon from '@shared/components/Icon';
 import { api } from '@shared/lib/api';
 import { useAuth } from '@shared/lib/auth';
 import { useTheme } from '@shared/lib/theme';
-import { homeFor } from '../App.jsx';
+import { homeFor } from '../config.js';
 
 export default function SetPassword() {
   const { token } = useParams();
@@ -30,7 +30,7 @@ export default function SetPassword() {
     try {
       const r = await api.post('/auth/set-password', { token, password: pw });
       const u = await adoptToken(r.token);
-      nav(homeFor(u.role), { replace: true });
+      nav(homeFor(u), { replace: true });
     } catch (ex) {
       setErr(ex.message);
     } finally {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '@shared/components/Icon';
 import Mascot from '@shared/components/Mascot';
@@ -11,7 +11,6 @@ import { useToast } from '@shared/lib/toast';
 import { fmtNum, timeAgo, avClass } from '@shared/lib/utils';
 import { useSummary } from '../StudentLayout.jsx';
 
-const QUOTES = ['Hu-mjau! Idemo dalje!', 'Ovo ti dobro ide!', 'Spremna? Krećemo!', 'Još malo do cilja!', 'Lepa grana, odličan izbor!'];
 const TAG = { S: 'Start', L: 'Lekcija', Z: 'Zadatak', G: 'Cilj' };
 const ST_LABEL = { done: 'Završeno', cur: 'U toku', open: 'Možeš da kreneš' };
 
@@ -34,10 +33,15 @@ export default function TreePage() {
   const [selId, setSelId] = useState(undefined); // undefined = podrazumevano (trenutna), null = zatvoreno
   const [atId, setAtId] = useState(null);
   const [hop, setHop] = useState('');
-  const [bubble, setBubble] = useState(null);
   const [menu, setMenu] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [q, setQ] = useState('');
+  const [sf, setSf] = useState(false);
+  const [act, setAct] = useState(0);
+  const [treeMenu, setTreeMenu] = useState(false);
+  const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const mapRef = useRef(null);
+  const drag = useRef(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [bell, setBell] = useState(null);
 
@@ -56,7 +60,6 @@ export default function TreePage() {
     setMap(null);
     setSelId(undefined);
     setAtId(null);
-    setBubble(null);
     api.get(`/trees/${activeId}/map`).then(setMap).catch((e) => toast(e.message, 'err'));
   }, [activeId, toast]);
 
@@ -108,12 +111,58 @@ export default function TreePage() {
   const sel = shownSel && data?.all[shownSel] ? data.all[shownSel] : null;
   const here = hereId ? data.all[hereId] : null;
   const qLow = q.trim().toLowerCase();
+  const results = useMemo(() => (qLow && map ? map.nodes.filter((n) => n.title.toLowerCase().includes(qLow)).slice(0, 8) : []), [qLow, map]);
+  const hitId = sf && results[act] ? results[act].id : null;
+
+  // veličina platna: veće od ekrana da grane i nazivi imaju mesta, pa se platno prevlači
+  const W = Math.round(Math.max(vp.w * 1.2, 1700) * zoom);
+  const H = Math.round(W * 0.7);
+  useEffect(() => {
+    const on = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  const centerOn = useCallback(
+    (n, smooth = false) => {
+      const el = mapRef.current;
+      if (!el || !n) return;
+      el.scrollTo({ left: (n.x / 1000) * W - el.clientWidth / 2, top: (n.y / 700) * H - el.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
+    },
+    [W, H],
+  );
+  const hereKey = here?.id;
+  useEffect(() => {
+    if (here) centerOn(here);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, zoom, vp.w, hereKey === undefined]);
+
+  const chooseResult = (n) => {
+    pick(n);
+    setQ('');
+    setSf(false);
+    centerOn(n, true);
+  };
+  const onDown = (e) => {
+    if (e.target.closest('button')) return;
+    const el = mapRef.current;
+    drag.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop };
+    el.classList.add('drag');
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    mapRef.current.scrollLeft = d.l - (e.clientX - d.x);
+    mapRef.current.scrollTop = d.t - (e.clientY - d.y);
+  };
+  const onUp = () => {
+    drag.current = null;
+    mapRef.current?.classList.remove('drag');
+  };
 
   const pick = (n) => {
     setSelId(n.id);
     setAtId(n.id);
     setHop((h) => (h === 'hopA' ? 'hopB' : 'hopA'));
-    setBubble(QUOTES[Math.floor(Math.random() * QUOTES.length)]);
   };
 
   const openBell = async () => {
@@ -135,20 +184,20 @@ export default function TreePage() {
 
   return (
     <div style={{ position: 'relative', minHeight: '100vh', height: '100vh', overflow: 'hidden', background: 'var(--bg)' }}>
-      <div className="map" aria-label="Mapa tvog stabla" role="region">
-        <div style={{ position: 'absolute', inset: 0, transform: `scale(${zoom})`, transformOrigin: '50% 50%', transition: 'transform .25s' }}>
+      <div className="map" ref={mapRef} aria-label="Mapa tvog stabla" role="region" onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp}>
+        <div className="mcv" style={{ width: W, height: H }}>
           <svg viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
             {data.glow.map((d, i) => <path key={`g${i}`} d={d} className="eg glow" vectorEffect="non-scaling-stroke" />)}
             {data.edges.map((e, i) => <path key={i} d={e.d} className={e.cls} vectorEffect="non-scaling-stroke" />)}
           </svg>
           {map.nodes.map((n) => {
             const ic = n.t === 'S' ? 'S' : n.s === 'done' ? 'done' : n.t;
-            const hit = qLow && n.title.toLowerCase().includes(qLow);
+            const hit = n.id === hitId;
             return (
               <span key={n.id} style={{ display: 'contents' }}>
                 <button
-                  className={`nd ${n.t} ${n.s}${n.id === shownSel ? ' sel' : ''}`}
-                  style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%`, ...(hit ? { outline: '4px solid #EF476F', outlineOffset: 4 } : null) }}
+                  className={`nd ${n.t} ${n.s}${n.id === shownSel ? ' sel' : ''}${hit ? ' hit' : ''}`}
+                  style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }}
                   onClick={() => pick(n)}
                   aria-label={`${n.t === 'L' ? 'Lekcija: ' : n.t === 'Z' ? 'Zadatak: ' : ''}${n.title}, ${{ done: 'završeno', cur: 'trenutno', open: 'mogući sledeći korak' }[n.s]}`}
                 >
@@ -165,7 +214,6 @@ export default function TreePage() {
           {here && (
             <div className={`mw ${hop}`} style={{ left: `${here.x / 10}%`, top: `${here.y / 7}%` }} aria-hidden="true">
               <div className="mw-in">
-                <div className={here.y < 230 ? 'bub low' : 'bub'}>{bubble || (map.curId ? `Sledeće: ${data.all[map.curId].title}!` : 'Hu-mjau! Izaberi tačku.')}</div>
                 <Mascot size={80} />
               </div>
             </div>
@@ -184,21 +232,70 @@ export default function TreePage() {
             </div>
           </div>
         </div>
-        <div className="seg float" role="group" aria-label="Izbor stabla" style={{ borderRadius: 15 }}>
-          {trees.joined.map((t) => (
-            <button key={t.id} className={t.id === activeId ? 'on' : ''} onClick={() => chooseTree(t.id)}>
-              <Icon name={t.kind === 'GENERAL' ? 'globe' : 'lock'} size={16} /> {t.name}
-            </button>
-          ))}
-          {trees.available.length > 0 && (
-            <button onClick={() => setJoinOpen(true)} aria-label="Pridruži se privatnom stablu" title="Pridruži se privatnom stablu"><Icon name="plus" size={16} /></button>
+        <div style={{ position: 'relative' }}>
+          <button className="float row" onClick={() => setTreeMenu((v) => !v)} aria-haspopup="listbox" aria-expanded={treeMenu} aria-label="Izbor stabla" style={{ gap: 10, minHeight: 48, padding: '0 14px', borderRadius: 15, border: 0, color: 'var(--ink)', fontWeight: 800, fontSize: 14 }}>
+            <Icon name={tree?.kind === 'PRIVATE' ? 'lock' : 'globe'} size={18} />
+            <span style={{ textAlign: 'left', lineHeight: 1.2 }}><span className="hint" style={{ display: 'block', fontSize: 11, fontWeight: 700 }}>Trenutno stablo</span>{tree?.name || map.tree.name}</span>
+            <Icon name="chevronDown" size={18} />
+          </button>
+          {treeMenu && (
+            <>
+              <button className="scrim" style={{ background: 'transparent' }} onClick={() => setTreeMenu(false)} aria-label="Zatvori izbor stabla" />
+              <div className="card srch" role="listbox" aria-label="Stabla" style={{ left: '50%', right: 'auto', width: 280, transform: 'translateX(-50%)', zIndex: 21 }}>
+                {trees.joined.map((t) => (
+                  <button key={t.id} role="option" aria-selected={t.id === activeId} className={t.id === activeId ? 'on' : ''} onClick={() => { chooseTree(t.id); setTreeMenu(false); }}>
+                    <span className="si"><Icon name={t.kind === 'GENERAL' ? 'globe' : 'lock'} size={16} /></span>
+                    <span style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>{t.name}</span>
+                    {t.id === activeId && <Icon name="check" size={16} />}
+                  </button>
+                ))}
+                {trees.available.length > 0 && (
+                  <button onClick={() => { setTreeMenu(false); setJoinOpen(true); }}>
+                    <span className="si"><Icon name="plus" size={16} /></span>
+                    <span style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>Pridruži se privatnom stablu</span>
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
         <div className="row" style={{ gap: 10, position: 'relative' }}>
-          <label className="inpw float" style={{ width: 230, minHeight: 48, borderRadius: 15 }}>
-            <Icon name="search" />
-            <input type="search" placeholder="Pretraži" aria-label="Pretraga" value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
+          <div style={{ position: 'relative' }}>
+            <label className="inpw float" style={{ width: 240, minHeight: 48, borderRadius: 15 }}>
+              <Icon name="search" />
+              <input
+                type="search"
+                placeholder="Pretraži tačke"
+                aria-label="Pretraga tačaka"
+                role="combobox"
+                aria-expanded={sf && results.length > 0}
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setAct(0); }}
+                onFocus={() => setSf(true)}
+                onBlur={() => setTimeout(() => setSf(false), 120)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setAct((a) => Math.min(a + 1, results.length - 1)); }
+                  else if (e.key === 'ArrowUp') { e.preventDefault(); setAct((a) => Math.max(a - 1, 0)); }
+                  else if (e.key === 'Enter' && results[act]) chooseResult(results[act]);
+                  else if (e.key === 'Escape') { setQ(''); setSf(false); }
+                }}
+              />
+            </label>
+            {sf && qLow && (
+              <div className="card srch" role="listbox" aria-label="Rezultati pretrage">
+                {results.length === 0 && <div className="hint" style={{ padding: '10px 12px' }}>Nema tačaka za „{q}”.</div>}
+                {results.map((n, i) => (
+                  <button key={n.id} role="option" aria-selected={i === act} className={i === act ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setAct(i)} onClick={() => chooseResult(n)}>
+                    <span className="si"><Icon name={n.t === 'L' ? 'book' : n.t === 'Z' ? 'code' : n.t === 'G' ? 'target' : 'flag'} size={16} /></span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <b style={{ display: 'block', fontSize: 14 }}>{n.title}</b>
+                      <span className="hint">{TAG[n.t]}{n.br ? ` · ${n.br}` : ''}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button className="ib float" aria-label="Obaveštenja" onClick={openBell} style={{ width: 48, height: 48, borderRadius: 15 }}>
             <Icon name="bell" size={20} />
             {summary?.unread > 0 && <span className="dot" />}
@@ -221,7 +318,7 @@ export default function TreePage() {
       <div className="zoomc">
         <button className="ib float" aria-label="Uvećaj" onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.2).toFixed(2)))}><Icon name="plus" /></button>
         <button className="ib float" aria-label="Umanji" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(2)))}><Icon name="minus" /></button>
-        <button className="ib float" aria-label="Centriraj na Meowla" onClick={() => { setZoom(1); setAtId(null); }}><Icon name="globe" /></button>
+        <button className="ib float" aria-label="Centriraj na trenutnu tačku" onClick={() => { setZoom(1); setAtId(null); centerOn(data.all[map.curId || data.start?.id], true); }}><Icon name="globe" /></button>
       </div>
 
       <div className="legend float">
@@ -287,8 +384,9 @@ export default function TreePage() {
               <Link className="navi on" to="/" onClick={() => setMenu(false)}><Icon name="branch" /><span className="lab">Moje stablo</span></Link>
               {summary?.current && <Link className="navi" to={`/tacka/${summary.current.id}`}><Icon name={summary.current.type === 'LESSON' ? 'book' : 'code'} /><span className="lab">Trenutna tačka</span></Link>}
               <Link className="navi" to="/rang-lista"><Icon name="trophy" /><span className="lab">Rang lista</span></Link>
-              <Link className="navi" to="/prilike"><Icon name="megaphone" /><span className="lab">Prilike</span>{summary?.newPosts > 0 && <span className="cnt">{summary.newPosts}</span>}</Link>
+              <Link className="navi" to="/prilike"><Icon name="megaphone" /><span className="lab">Prilike</span></Link>
               <Link className="navi" to="/pitanja"><Icon name="question" /><span className="lab">Moja pitanja</span></Link>
+              <Link className="navi" to="/profil"><Icon name="user" /><span className="lab">Moj profil</span></Link>
             </nav>
             {summary?.direction?.length > 0 && (
               <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, borderRadius: 18, border: '1px solid var(--line)' }}>
@@ -345,7 +443,7 @@ function JoinModal({ trees, onClose, onJoined }) {
           <h2 style={{ fontSize: 22, fontWeight: 800 }}>Privatna stabla</h2>
           <button className="ib sm" onClick={onClose} aria-label="Zatvori"><Icon name="x" /></button>
         </div>
-        <p className="muted" style={{ fontSize: 14 }}>Firme i fakulteti imaju svoja stabla sa sopstvenim zadacima. Možeš da radiš i opšte i privatno.</p>
+        <p className="muted" style={{ fontSize: 14 }}>Fakulteti i firme imaju svoja stabla sa sopstvenim zadacima. Možeš da radiš i opšte i privatno.</p>
         {trees.map((t) => (
           <div key={t.id} className="row" style={{ gap: 12, flexWrap: 'wrap', padding: 12, borderRadius: 14, background: 'var(--surface2)' }}>
             <div className={`av ${avClass(t.id) || 'n'}`}>{t.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</div>

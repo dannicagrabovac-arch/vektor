@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Icon from '@shared/components/Icon';
-import Mascot from '@shared/components/Mascot';
 import Avatar from '@shared/components/Avatar';
 import Markdown, { parseHeadings } from '@shared/components/Markdown';
 import { api } from '@shared/lib/api';
@@ -87,11 +86,13 @@ function Task({ d, reload, toast }) {
   const lastSub = d.submissions[d.submissions.length - 1];
   const pending = lastSub?.status === 'PENDING';
   const done = d.done;
-  const [kind, setKind] = useState(d.draft?.kind && kinds.includes(d.draft.kind) ? d.draft.kind : kinds[0]);
-  const [lang, setLang] = useState(d.draft?.language || 'C++');
-  const [code, setCode] = useState(d.draft?.kind === 'CODE' ? d.draft.content || '' : '');
-  const [text, setText] = useState(d.draft?.kind === 'TEXT' ? d.draft.content || '' : '');
-  const [file, setFile] = useState(d.draft?.kind === 'FILE' && d.draft.fileUrl ? { url: d.draft.fileUrl, name: d.draft.fileName } : null);
+  // Ono što je učenik poslednje radio: nacrt, a ako ga nema, poslednje poslato rešenje.
+  const src = d.draft || lastSub || null;
+  const [kind, setKind] = useState(src?.kind && kinds.includes(src.kind) ? src.kind : kinds[0]);
+  const [lang, setLang] = useState(src?.language || 'C++');
+  const [code, setCode] = useState(src?.kind === 'CODE' ? src.content || '' : '');
+  const [text, setText] = useState(src?.kind === 'TEXT' ? src.content || '' : '');
+  const [file, setFile] = useState(src?.kind === 'FILE' && src.fileUrl ? { url: src.fileUrl, name: src.fileName } : null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
 
@@ -251,10 +252,10 @@ function Task({ d, reload, toast }) {
             </div>
           )}
           {(pending || done) && (
-            <div className="row flap" style={{ gap: 14, padding: '14px 16px', borderRadius: 16, background: 'var(--greenSoft)' }}>
-              <Mascot size={56} />
+            <div className="row" style={{ gap: 14, padding: '14px 16px', borderRadius: 16, background: 'var(--greenSoft)' }}>
+              <span style={{ width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: 'var(--green)', color: '#fff', flex: 'none' }}><Icon name="check" size={20} /></span>
               <div>
-                <div style={{ fontWeight: 800 }}>{done ? `Završeno! +${node.xp} XP. Hu-mjau!` : 'Predato! Hu-mjau!'}</div>
+                <div style={{ fontWeight: 800 }}>{done ? `Završeno! +${node.xp} XP.` : 'Predato!'}</div>
                 <div style={{ fontSize: 14 }}>{done ? 'Sledeća tačka je otključana na tvom stablu.' : `${node.mentor?.name?.split(' ')[0] || 'Mentor'} će pregledati rešenje. Dobićeš obaveštenje kada ostavi komentar.`}</div>
               </div>
             </div>

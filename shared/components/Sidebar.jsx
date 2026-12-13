@@ -40,7 +40,7 @@ export default function Shell({ groups, me, home = '/', children, logoutTo = '/p
             <Icon name={dark ? 'sun' : 'moon'} size={18} />
             <span className="lab">{dark ? 'Svetli režim' : 'Tamni režim'}</span>
           </button>
-          <button className="navi" onClick={() => { logout(); window.location.assign(`${import.meta.env.BASE_URL}${logoutTo.replace(/^\//, '')}`); }}>
+          <button className="navi" onClick={() => { logout(); window.location.assign(logoutTo); }}>
             <Icon name="logout" size={18} />
             <span className="lab">Odjavi se</span>
           </button>

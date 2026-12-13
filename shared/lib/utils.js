@@ -58,3 +58,7 @@ export function downloadCsv(filename, rows) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// Gde živi panel osoblja: fakulteti i firme imaju svaki svoju putanju na vrhu, mentor /mentor, admin /admin.
+export const orgBase = (org) => (org?.type === 'FACULTY' ? '/fakultet' : '/firma');
+export const staffHome = (u) => (u.role === 'ADMIN' ? '/admin/organizacije' : u.role === 'ORG' ? orgBase(u.org) : '/mentor');

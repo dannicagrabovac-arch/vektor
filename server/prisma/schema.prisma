@@ -104,6 +104,8 @@ model User {
   inviteExpires DateTime?
   createdAt     DateTime   @default(now())
   lastLoginAt   DateTime?
+  avatarUrl     String?
+  bio           String?
 
   org            Organization?  @relation(fields: [orgId], references: [id], onDelete: SetNull)
   student        StudentProfile?

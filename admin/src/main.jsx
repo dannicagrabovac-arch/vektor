@@ -9,7 +9,7 @@ import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter basename="/admin">
+    <BrowserRouter>
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider>

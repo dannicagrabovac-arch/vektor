@@ -4,7 +4,8 @@ import Avatar from '@shared/components/Avatar';
 import { api } from '@shared/lib/api';
 import { useAuth } from '@shared/lib/auth';
 import { useToast } from '@shared/lib/toast';
-import { downloadCsv, fmtNum } from '@shared/lib/utils';
+import { downloadCsv, fmtNum, orgBase } from '@shared/lib/utils';
+import { Link } from 'react-router-dom';
 import { OrgShell } from '../shells.jsx';
 import { InviteModal } from './AdminOrgs.jsx';
 import { useHashScroll } from '../hooks.js';
@@ -57,10 +58,10 @@ export default function OrgOverview() {
     <OrgShell talents={stats.talents}>
       <header id="profil" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div className="row" style={{ gap: 16 }}>
-          <div className="av n" style={{ width: 64, height: 64, borderRadius: 20, fontSize: 22 }}>{ini(org.name)}</div>
+          <Link to={`${orgBase(org)}/profil`} aria-label="Profil organizacije"><Avatar name={org.name} cls="n" src={user?.org?.logoUrl || null} style={{ width: 64, height: 64, borderRadius: 20, fontSize: 22 }} /></Link>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}><h1 style={{ fontSize: 30, fontWeight: 800 }}>{org.name}</h1><span className="chip teal">{isFac ? 'Fakultet' : 'Firma'}</span></div>
-            <p className="muted">Profil organizacije uređuje administrator. Ti upravljaš mentorima, stablima i talentima.{org.city ? ` · ${org.city}` : ''}</p>
+            <p className="muted">Upravljaš mentorima, stablima i talentima. <Link to={`${orgBase(org)}/profil`}>Uredi profil</Link>{org.city ? ` · ${org.city}` : ''}</p>
           </div>
         </div>
         <a className="btn pri" href="#mentori"><Icon name="plus" /> Dodaj mentora</a>

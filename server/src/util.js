@@ -39,7 +39,9 @@ export function publicUser(u, extra = {}) {
     lastName: u.lastName,
     role: u.role,
     status: u.status,
-    org: u.org ? { id: u.org.id, name: u.org.name, type: u.org.type } : null,
+    avatarUrl: u.avatarUrl || null,
+    bio: u.bio || null,
+    org: u.org ? { id: u.org.id, name: u.org.name, type: u.org.type, logoUrl: u.org.logoUrl || null, city: u.org.city, website: u.org.website, description: u.org.description } : null,
     ...extra,
   };
 }
@@ -147,6 +149,7 @@ export function inviteData() {
   return { inviteToken: newToken(), inviteExpires: new Date(Date.now() + 7 * 86400000) };
 }
 export function inviteUrl(token) {
-  const base = (process.env.ADMIN_URL || 'http://localhost:3000/admin').replace(/\/$/, '');
+  // adresa servera se uvek gradi od PORT-a iz .env (PUBLIC_URL je samo za pravi domen u produkciji)
+  const base = (process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
   return `${base}/postavi-lozinku/${token}`;
 }

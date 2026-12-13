@@ -1,12 +1,11 @@
 // "Prilike" – feed objava (koristi ga učenik i osoblje).
 import { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
-import Mascot from './Mascot';
 import { api } from '../lib/api';
 import { CATEGORY_LABEL, fmtDate } from '../lib/utils';
 import { useToast } from '../lib/toast';
 
-const CATS = [['SVE', 'Sve'], ['TAKMICENJE', 'Takmičenja'], ['KAMP', 'Kampovi'], ['PRAKSA', 'Prakse'], ['OTVORENA_VRATA', 'Otvorena vrata'], ['RADIONICA', 'Radionice']];
+const CATS = [['SVE', 'Sve'], ['TAKMICENJE', 'Takmičenja'], ['KAMP', 'Kampovi'], ['PRAKSA', 'Prakse'], ['OTVORENA_VRATA', 'Otvorena vrata'], ['RADIONICA', 'Radionice'], ['SACUVANO', 'Sačuvano']];
 const orgAv = (t) => (t === 'COMPANY' ? 'n' : 'p');
 const dateOf = (p) => p.dateLabel || fmtDate(p.eventDate);
 
@@ -24,16 +23,18 @@ export default function Feed({ canSave = true }) {
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (posts || []).filter(
-      (p) => (cat === 'SVE' || p.category === cat) && (!s || `${p.title} ${p.description} ${p.org.name} ${p.place || ''}`.toLowerCase().includes(s)),
+      (p) => (cat === 'SVE' || (cat === 'SACUVANO' ? p.saved : p.category === cat)) && (!s || `${p.title} ${p.description} ${p.org.name} ${p.place || ''}`.toLowerCase().includes(s)),
     );
   }, [posts, cat, q]);
-  const featured = shown.find((p) => p.featured);
-  const rest = shown.filter((p) => p !== featured);
+  const rest = shown;
+  const savedCount = (posts || []).filter((p) => p.saved).length;
 
   const save = async (p) => {
     try {
       const r = await api.post(`/posts/${p.id}/save`);
       setPosts((l) => l.map((x) => (x.id === p.id ? { ...x, saved: r.saved } : x)));
+      setDetail((d) => (d && d.id === p.id ? { ...d, saved: r.saved } : d));
+      toast(r.saved ? `„${p.title}” je među sačuvanima.` : `„${p.title}” je uklonjeno iz sačuvanih.`, r.saved ? 'ok' : 'info', r.saved ? 'Sačuvano' : 'Uklonjeno');
     } catch (e) {
       toast(e.message, 'err');
     }
@@ -45,7 +46,7 @@ export default function Feed({ canSave = true }) {
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h1 style={{ fontSize: 30, fontWeight: 800 }}>Prilike</h1>
-          <p className="muted">Događaji koje objavljuju mentori u ime svojih firmi i fakulteta.</p>
+          <p className="muted">Događaji koje objavljuju mentori u ime svojih fakulteta i firmi.</p>
         </div>
         <label className="inpw" style={{ width: 280 }}>
           <Icon name="search" />
@@ -54,40 +55,10 @@ export default function Feed({ canSave = true }) {
       </header>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="group" aria-label="Vrsta">
         {CATS.map(([id, l]) => (
-          <button key={id} className={`pick${cat === id ? ' on' : ''}`} aria-pressed={cat === id} onClick={() => setCat(id)}>{l}</button>
+          <button key={id} className={`pick${cat === id ? ' on' : ''}`} aria-pressed={cat === id} onClick={() => setCat(id)}>{id === 'SACUVANO' && <Icon name="bookmark" size={14} />} {l}{id === 'SACUVANO' && savedCount > 0 ? ` (${savedCount})` : ''}</button>
         ))}
       </div>
-      {featured && (
-        <section style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'center', padding: '28px 32px', borderRadius: 26, background: '#173753', color: '#FFFFFF' }}>
-          <div style={{ flex: '999 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <span className="chip pink">Izdvojeno</span>
-              <span className="chip" style={{ background: 'rgba(184,216,216,.18)', color: '#DDF0F0' }}>{CATEGORY_LABEL[featured.category]}</span>
-            </div>
-            <h2 style={{ fontSize: 30, fontWeight: 800, color: '#FFFFFF' }}>{featured.title}</h2>
-            <p style={{ color: '#D5E8E8', maxWidth: '60ch' }}>{featured.description}</p>
-            <div className="row" style={{ gap: 18, flexWrap: 'wrap', fontSize: 14, color: '#D5E8E8' }}>
-              {dateOf(featured) && <span className="row" style={{ gap: 6 }}><Icon name="calendar" /> {dateOf(featured)}</span>}
-              {featured.place && <span className="row" style={{ gap: 6 }}><Icon name="pin" /> {featured.place}</span>}
-              {featured.note && <span className="row" style={{ gap: 6 }}><Icon name="clock" /> {featured.note}</span>}
-            </div>
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-              {featured.applyUrl ? (
-                <a className="btn teal" href={featured.applyUrl} target="_blank" rel="noreferrer noopener">Prijavi se <Icon name="arrowRight" /></a>
-              ) : (
-                <button className="btn teal" onClick={() => setDetail(featured)}>Detalji <Icon name="arrowRight" /></button>
-              )}
-              {canSave && (
-                <button className="btn" onClick={() => save(featured)} style={{ background: 'transparent', color: '#FFFFFF', borderColor: 'rgba(255,255,255,.35)' }}>
-                  <Icon name="bookmark" /> {featured.saved ? 'Sačuvano' : 'Sačuvaj'}
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="flap" style={{ flex: '1 1 160px', display: 'grid', placeItems: 'center' }}><Mascot size={150} /></div>
-        </section>
-      )}
-      {rest.length === 0 && !featured && <div className="empty">Nema objava za izabrani filter.</div>}
+      {rest.length === 0 && <div className="empty">{cat === 'SACUVANO' ? 'Još ništa nisi sačuvao/la. Pritisni oznaku na događaju da ga sačuvaš.' : 'Nema objava za izabrani filter.'}</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 18 }}>
         {rest.map((p) => (
           <article key={p.id} className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -105,13 +76,14 @@ export default function Feed({ canSave = true }) {
               {dateOf(p) && <span className="row" style={{ gap: 8 }}><Icon name="calendar" /> {dateOf(p)}</span>}
               {(p.place || p.note) && <span className="row" style={{ gap: 8 }}><Icon name="pin" /> {[p.place, p.note].filter(Boolean).join(' · ')}</span>}
             </div>
-            <div className="row" style={{ paddingTop: 12, borderTop: '1px solid var(--line)', gap: 10 }}>
+            <div className="row" style={{ paddingTop: 12, borderTop: '1px solid var(--line)', gap: 10, flexWrap: 'wrap' }}>
               <div className={`av ${orgAv(p.org.type)}`}>{p.org.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5 }}>{p.org.name}</div>
                 {p.author && <div className="hint">objavio/la {p.author.firstName} {p.author.lastName}</div>}
               </div>
-              <button className="btn sm pri" onClick={() => setDetail(p)}>Detalji</button>
+              <button className="btn sm" onClick={() => setDetail(p)}>Detalji</button>
+              {p.applyUrl && <a className="btn sm pri" href={p.applyUrl} target="_blank" rel="noreferrer noopener">Prijavi se</a>}
             </div>
           </article>
         ))}
@@ -131,7 +103,14 @@ export default function Feed({ canSave = true }) {
               {detail.note && <span className="row" style={{ gap: 8 }}><Icon name="clock" /> {detail.note}</span>}
               <span className="row" style={{ gap: 8 }}><Icon name="building" /> {detail.org.name}{detail.org.website ? ` · ${detail.org.website}` : ''}</span>
             </div>
-            {detail.applyUrl && <a className="btn pri" href={detail.applyUrl} target="_blank" rel="noreferrer noopener">Prijavi se <Icon name="arrowRight" /></a>}
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              {detail.applyUrl ? (
+                <a className="btn pri" href={detail.applyUrl} target="_blank" rel="noreferrer noopener" style={{ flex: 1 }}>Prijavi se <Icon name="arrowRight" /></a>
+              ) : (
+                <span className="hint" style={{ flex: 1 }}>Organizator nije dodao link za prijavu.</span>
+              )}
+              {canSave && <button className="btn" onClick={() => save(detail)}><Icon name="bookmark" /> {detail.saved ? 'Sačuvano' : 'Sačuvaj'}</button>}
+            </div>
           </div>
         </div>
       )}

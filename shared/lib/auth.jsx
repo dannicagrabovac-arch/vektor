@@ -33,8 +33,8 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('vektor:logout', onLogout);
   }, [refresh]);
 
-  const login = async (email, password) => {
-    const { token, user: u } = await api.post('/auth/login', { email, password });
+  const login = async (email, password, role) => {
+    const { token, user: u } = await api.post('/auth/login', { email, password, role });
     setToken(token);
     setUser(u);
     return u;
@@ -43,12 +43,18 @@ export function AuthProvider({ children }) {
     setToken(token);
     return refresh();
   };
+  const adminLogin = async (password) => {
+    const { token, user: u } = await api.post('/auth/admin-login', { password });
+    setToken(token);
+    setUser(u);
+    return u;
+  };
   const logout = () => {
     setToken(null);
     setUser(null);
   };
 
-  return <AuthCtx.Provider value={{ user, ready, login, logout, refresh, adoptToken, setUser }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, ready, login, adminLogin, logout, refresh, adoptToken, setUser }}>{children}</AuthCtx.Provider>;
 }
 
 export const useAuth = () => useContext(AuthCtx);

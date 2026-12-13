@@ -35,7 +35,7 @@ I = U / R        R = U / I
 
 Crvena LED dioda „uzme" oko 2 V i podnosi oko 20 mA. Baterija daje 9 V, pa na otporniku ostaje 7 V. Iz Ohmovog zakona: R = 7 V / 0,02 A = 350 Ω. Uzimamo najbližu standardnu vrednost, 330 Ω ili 390 Ω.
 
-> **Meowl savet:** duža nožica LED diode je plus (anoda). Ako je okreneš naopako, neće se pokvariti, samo neće svetleti.`;
+> **Savet:** duža nožica LED diode je plus (anoda). Ako je okreneš naopako, neće se pokvariti, samo neće svetleti.`;
 
 const TASK_PETLJE = `Program prvo učitava broj **n**, a zatim **n** celih brojeva. Ispiši najveći učitani broj i prosek svih brojeva, razdvojene razmakom.`;
 
@@ -286,7 +286,7 @@ async function main() {
     ['volta', 'marko', 'RADIONICA', 'Lemljenje za početnike', 'Napravi svoju prvu pločicu. Alat i delovi su obezbeđeni.', '1. februar, 12h', 'Kragujevac', 'Mesta: 16'],
   ];
   for (const [o, m, cat, title, description, dateLabel, place, note, featured] of posts) {
-    await prisma.post.create({ data: { orgId: org[o].id, authorId: mentor[m].id, category: cat, title, description, dateLabel, place, note, featured: !!featured, status: 'APPROVED', createdAt: daysAgo(rnd() * 20) } });
+    await prisma.post.create({ data: { orgId: org[o].id, authorId: mentor[m].id, category: cat, title, description, dateLabel, place, note, featured: false, applyUrl: ['PRAKSA', 'KAMP', 'TAKMICENJE', 'RADIONICA'].includes(cat) ? `https://example.com/prijava/${encodeURIComponent(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}` : null, status: 'APPROVED', createdAt: daysAgo(rnd() * 20) } });
   }
   await prisma.post.create({ data: { orgId: org.nimbus.id, authorId: mentor.luka.id, category: 'RADIONICA', title: 'Uvod u cloud za srednjoškolce', description: 'Dvočasovna radionica o tome šta je cloud i kako se postavlja prva aplikacija.', dateLabel: '15. mart, 16h', place: 'Online', status: 'PENDING' } });
 
@@ -295,7 +295,7 @@ async function main() {
   console.log('  firma:    kontakt@volta.primer   (Volta Systems)');
   console.log('  mentor:   jelena.m@volta.primer');
   console.log('  učenik:   ana.n@primer.rs');
-  console.log('  pozivnice: /admin/postavi-lozinku/seed-invite-katarina i /seed-invite-ekonomski-fakultet\n');
+  console.log('  pozivnice: /postavi-lozinku/seed-invite-katarina i /postavi-lozinku/seed-invite-ekonomski-fakultet\n');
 }
 
 main()

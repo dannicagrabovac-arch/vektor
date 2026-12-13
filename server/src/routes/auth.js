@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -31,6 +32,8 @@ async function userPayload(userId) {
       school: user.student.school,
       grade: user.student.grade,
       city: user.student.city,
+      phone: user.student.phone,
+      interests: user.student.interests,
       shareContact: user.student.shareContact,
       streak: user.student.streak,
       ...levelInfo(user.student.xp),
@@ -74,15 +77,41 @@ router.post('/register', limiter, async (req, res) => {
   res.status(201).json({ token: signToken(user), user: await userPayload(user.id) });
 });
 
+const ROLE_NAME = { STUDENT: 'učenika', MENTOR: 'mentora', ORG: 'fakulteta ili firme' };
+
 router.post('/login', limiter, async (req, res) => {
-  const d = parse(z.object({ email, password: z.string().min(1, 'Unesi lozinku.') }), req.body);
+  const d = parse(z.object({ email, password: z.string().min(1, 'Unesi lozinku.'), role: z.enum(['STUDENT', 'MENTOR', 'ORG']).optional() }), req.body);
   const user = await prisma.user.findUnique({ where: { email: d.email } });
   const bad = httpError(401, 'Pogrešan email ili lozinka.');
   if (!user) throw bad;
   if (!user.passwordHash) throw httpError(403, 'Nalog još nema lozinku. Otvori link iz pozivnice da je postaviš.');
   if (!(await bcrypt.compare(d.password, user.passwordHash))) throw bad;
+  // administrator se prijavljuje samo preko posebne stranice
+  if (user.role === 'ADMIN') throw bad;
+  if (d.role && user.role !== d.role) throw httpError(403, `Ovaj nalog nije nalog ${ROLE_NAME[d.role]}. Izaberi pravu vrstu naloga iznad.`);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   res.json({ token: signToken(user), user: await userPayload(user.id) });
+});
+
+// ===== Posebna prijava za admin panel: samo šifra iz .env (ADMIN_PASSWORD) =====
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Previše pokušaja. Pokušaj ponovo za nekoliko minuta.' },
+});
+const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
+
+router.post('/admin-login', adminLimiter, async (req, res) => {
+  const d = parse(z.object({ password: z.string().min(1, 'Unesi šifru.').max(200) }), req.body);
+  const secret = process.env.ADMIN_PASSWORD;
+  if (!secret) throw httpError(503, 'Admin šifra nije podešena. Postavi ADMIN_PASSWORD u server/.env fajlu.');
+  if (!crypto.timingSafeEqual(digest(d.password), digest(secret))) throw httpError(401, 'Pogrešna šifra.');
+  const admin = await prisma.user.findFirst({ where: { role: 'ADMIN' }, orderBy: { createdAt: 'asc' } });
+  if (!admin) throw httpError(500, 'U bazi nema admin naloga. Pokreni npm run seed.');
+  await prisma.user.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
+  res.json({ token: signToken(admin), user: await userPayload(admin.id) });
 });
 
 router.get('/me', requireAuth, async (req, res) => {
@@ -106,6 +135,42 @@ router.post('/set-password', limiter, async (req, res) => {
   });
   if (user.role === 'ORG' && user.orgId) await prisma.organization.update({ where: { id: user.orgId }, data: { status: 'ACTIVE' } });
   res.json({ token: signToken(user), user: await userPayload(user.id) });
+});
+
+// ===== Izmena profila (sve osim emaila) =====
+const avatarUrl = z
+  .string()
+  .regex(/^\/uploads\/[a-f0-9]+\.(png|jpe?g|gif|webp)$/i, 'Slika nije ispravna.')
+  .nullable();
+
+router.put('/profile', requireAuth, async (req, res) => {
+  const d = parse(
+    z.object({
+      firstName: z.string().trim().min(1, 'Unesi ime.').max(60).optional(),
+      lastName: z.string().trim().min(1, 'Unesi prezime.').max(60).optional(),
+      bio: z.string().trim().max(300, 'Opis može imati najviše 300 znakova.').nullable().optional(),
+      avatarUrl: avatarUrl.optional(),
+      school: z.string().trim().max(120).nullable().optional(),
+      grade: z.string().trim().max(60).nullable().optional(),
+      city: z.string().trim().max(60).nullable().optional(),
+      phone: z.string().trim().max(30).nullable().optional(),
+      shareContact: z.boolean().optional(),
+      interests: z.array(z.string().max(40)).max(20).optional(),
+    }),
+    req.body,
+  );
+  const userData = {};
+  for (const k of ['firstName', 'lastName', 'avatarUrl']) if (d[k] !== undefined) userData[k] = d[k];
+  if (d.bio !== undefined) userData.bio = d.bio || null;
+  const stud = {};
+  for (const k of ['school', 'grade', 'city', 'phone']) if (d[k] !== undefined) stud[k] = d[k] || null;
+  if (d.shareContact !== undefined) stud.shareContact = d.shareContact;
+  if (d.interests !== undefined) stud.interests = d.interests;
+  await prisma.$transaction(async (tx) => {
+    if (Object.keys(userData).length) await tx.user.update({ where: { id: req.user.id }, data: userData });
+    if (req.user.role === 'STUDENT' && Object.keys(stud).length) await tx.studentProfile.update({ where: { userId: req.user.id }, data: stud });
+  });
+  res.json({ user: await userPayload(req.user.id) });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {

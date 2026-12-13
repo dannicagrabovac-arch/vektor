@@ -33,6 +33,25 @@ async function loadTree(orgId) {
   };
 }
 
+// Firma/fakultet sama uređuje svoj profil (naziv, grad, sajt, opis, logo)
+router.put('/profile', async (req, res) => {
+  const d = parse(
+    z.object({
+      name: z.string().trim().min(2, 'Naziv je prekratak.').max(120).optional(),
+      city: z.string().trim().max(60).nullable().optional(),
+      website: z.string().trim().max(200).nullable().optional().refine((u) => !u || /^https?:\/\//i.test(u), 'Sajt mora da počne sa http:// ili https://'),
+      description: z.string().trim().max(600).nullable().optional(),
+      logoUrl: z.string().regex(/^\/uploads\/[a-f0-9]+\.(png|jpe?g|gif|webp)$/i, 'Slika nije ispravna.').nullable().optional(),
+    }),
+    req.body,
+  );
+  const data = {};
+  for (const k of ['name', 'city', 'website', 'description', 'logoUrl']) if (d[k] !== undefined) data[k] = d[k] || null;
+  if (data.name === null) delete data.name;
+  const org = await prisma.organization.update({ where: { id: req.user.orgId }, data });
+  res.json({ org: { id: org.id, name: org.name, type: org.type, logoUrl: org.logoUrl, city: org.city, website: org.website, description: org.description } });
+});
+
 router.get('/overview', async (req, res) => {
   const orgId = req.user.orgId;
   const org = await prisma.organization.findUnique({ where: { id: orgId } });

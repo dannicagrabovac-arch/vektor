@@ -34,7 +34,7 @@ export function PostForm({ onCreated, compact }) {
       </div>
       <div className="fld"><label className="lbl" htmlFor="op">Mesto</label><input className="inp" id="op" placeholder="Kragujevac ili Online" value={f.place} onChange={set('place')} /></div>
       <div className="fld"><label className="lbl" htmlFor="oo">Opis</label><textarea className="inp" id="oo" placeholder="Šta, gde, za koga i kako se prijaviti." value={f.description} onChange={set('description')} required minLength={10} /></div>
-      {!compact && <div className="fld"><label className="lbl" htmlFor="ou">Link za prijavu (nije obavezno)</label><input className="inp" id="ou" placeholder="https://" value={f.applyUrl} onChange={set('applyUrl')} /></div>}
+      {<div className="fld"><label className="lbl" htmlFor="ou">Link za prijavu (dugme „Prijavi se” vodi na njega)</label><input className="inp" id="ou" placeholder="https://" value={f.applyUrl} onChange={set('applyUrl')} /></div>}
       <button className="btn pri" disabled={busy}><Icon name="megaphone" /> {busy ? 'Objavljujem…' : 'Objavi'}</button>
     </form>
   );

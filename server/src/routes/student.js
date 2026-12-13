@@ -189,6 +189,10 @@ router.get('/nodes/:id', S, async (req, res) => {
         attempt: s.attempt,
         status: s.status,
         kind: s.kind,
+        language: s.language,
+        content: s.content,
+        fileName: s.fileName,
+        fileUrl: s.fileUrl,
         createdAt: s.createdAt,
         comments: s.comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, mine: c.authorId === req.user.id, author: fullName(c.author) })),
       })),
@@ -341,19 +345,20 @@ function windowFor(period, shiftDays = 0) {
   return { lte: end };
 }
 
+// Rang lista ide po XP-u (zadaci i lekcije), a broj rešenih zadataka je samo dodatna informacija.
 async function ranking(filters, window) {
   const rows = await prisma.progress.findMany({
-    where: { status: 'DONE', completedAt: window, user: { role: 'STUDENT' }, node: { type: 'TASK', ...filters } },
-    select: { userId: true, xpAwarded: true },
+    where: { status: 'DONE', completedAt: window, user: { role: 'STUDENT' }, node: { type: { in: ['TASK', 'LESSON'] }, ...filters } },
+    select: { userId: true, xpAwarded: true, node: { select: { type: true } } },
   });
   const m = new Map();
   rows.forEach((r) => {
     const e = m.get(r.userId) || { userId: r.userId, tasks: 0, xp: 0 };
-    e.tasks++;
+    if (r.node.type === 'TASK') e.tasks++;
     e.xp += r.xpAwarded;
     m.set(r.userId, e);
   });
-  return [...m.values()].sort((a, b) => b.tasks - a.tasks || b.xp - a.xp || a.userId.localeCompare(b.userId));
+  return [...m.values()].sort((a, b) => b.xp - a.xp || b.tasks - a.tasks || a.userId.localeCompare(b.userId));
 }
 
 router.get('/leaderboard', S, async (req, res) => {
@@ -382,7 +387,7 @@ router.get('/leaderboard', S, async (req, res) => {
   const uMap = new Map(users.map((u) => [u.id, u]));
   const rows = top.map((t, i) => {
     const u = uMap.get(t.userId);
-    return { rank: i + 1, userId: t.userId, name: fullName(u), school: [u.student?.school, u.student?.city].filter(Boolean).join(', '), tasks: t.tasks, xp: t.xp, change: change(t.userId, i + 1), me: t.userId === req.user.id };
+    return { rank: i + 1, userId: t.userId, name: fullName(u), avatarUrl: u.avatarUrl || null, school: [u.student?.school, u.student?.city].filter(Boolean).join(', '), tasks: t.tasks, xp: t.xp, change: change(t.userId, i + 1), me: t.userId === req.user.id };
   });
   const idx = now.findIndex((r) => r.userId === req.user.id);
   const me = idx >= 0 ? { rank: idx + 1, tasks: now[idx].tasks, xp: now[idx].xp, change: change(req.user.id, idx + 1) } : { rank: now.length + 1, tasks: 0, xp: 0, change: 0 };

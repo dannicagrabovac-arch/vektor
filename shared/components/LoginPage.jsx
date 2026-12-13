@@ -2,17 +2,23 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from './Icon';
 import Logo from './Logo';
+import Mascot from './Mascot';
 import { useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 
+const ROLES = [
+  ['STUDENT', 'Učenik', 'users', 'Prijavi se i nastavi svoje stablo.'],
+  ['MENTOR', 'Mentor', 'star', 'Mentore dodaje njihov fakultet ili firma. Prijavi se emailom iz pozivnice.'],
+  ['ORG', 'Fakultet / Firma', 'building', 'Nalog fakulteta ili firme otvara administrator platforme.'],
+];
 const BULLETS = [
-  ['book', 'Lekcije i zadaci koje prave mentori iz pravih firmi i sa fakulteta.'],
+  ['book', 'Lekcije i zadaci koje prave mentori sa fakulteta i iz pravih firmi.'],
   ['branch', 'Stablo se grana ka onome što ti najbolje ide.'],
   ['star', 'Mentori primećuju najbolje i pozivaju ih dalje.'],
 ];
 
 // Ekran prijave iz dizajna "Prijava (svi)". Umesto maskote koristi se pravi logo Vektora.
-export default function LoginPage({ onSuccess, signupTo, notice }) {
+export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = 'STUDENT' }) {
   const { dark, toggle } = useTheme();
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -20,13 +26,14 @@ export default function LoginPage({ onSuccess, signupTo, notice }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [role, setRole] = useState(defaultRole);
 
   const submit = async (e) => {
     e.preventDefault();
     setErr('');
     setBusy(true);
     try {
-      const u = await login(email.trim(), pw);
+      const u = await login(email.trim(), pw, role);
       onSuccess(u);
     } catch (ex) {
       setErr(ex.message);
@@ -51,12 +58,12 @@ export default function LoginPage({ onSuccess, signupTo, notice }) {
             <circle cx="50" cy="240" r="4" fill="#B8D8D8" opacity=".8" />
             <ellipse cx="170" cy="296" rx="62" ry="9" fill="#0A1826" opacity=".35" />
           </svg>
-          <div className="fly" style={{ position: 'relative', width: '50%', marginTop: '-6%' }}>
-            <Logo size={170} style={{ width: '100%', height: 'auto', background: '#F2F7F7', borderRadius: '28%', padding: '6%', boxShadow: '0 18px 40px -16px rgba(0,0,0,.55)' }} />
+          <div className="fly" style={{ position: 'relative', width: '58%', marginTop: '-6%' }}>
+            <Mascot size={230} style={{ width: '100%', height: 'auto' }} />
           </div>
         </div>
         <h2 className="tag" style={{ fontSize: 44, lineHeight: 1.05, color: '#FFFFFF' }}>
-          Ne znaš još čime ćeš se baviti?
+          Još uvek ne znaš čime želiš da se baviš?
           <br />
           <span style={{ color: '#B8D8D8' }}>Odlično, tu počinje stablo.</span>
         </h2>
@@ -78,13 +85,20 @@ export default function LoginPage({ onSuccess, signupTo, notice }) {
         <form onSubmit={submit} style={{ width: '100%', maxWidth: 420, margin: 'auto 0', display: 'flex', flexDirection: 'column', gap: 22, padding: '24px 0' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h1 style={{ fontSize: 36, fontWeight: 800 }}>Prijavi se</h1>
-            <p className="muted">Jedan nalog za učenike, mentore, firme i fakultete. Posle prijave vodimo te na tvoj ekran.</p>
+            <p className="muted">Izaberi ko si, pa se prijavi. Posle prijave vodimo te na tvoj ekran.</p>
+          </div>
+          <div className="role" role="tablist" aria-label="Vrsta naloga">
+            {ROLES.map(([id, l, ic]) => (
+              <button key={id} type="button" role="tab" aria-selected={role === id} className={role === id ? 'on' : ''} onClick={() => { setRole(id); setErr(''); }}>
+                <Icon name={ic} size={18} />{l}
+              </button>
+            ))}
           </div>
           {notice && <div className="okbox">{notice}</div>}
           {err && <div className="errbox" role="alert">{err}</div>}
           <div className="fld">
             <label className="lbl" htmlFor="em">Email</label>
-            <input className="inp" id="em" type="email" placeholder="ime@primer.rs" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className="inp" id="em" type="email" placeholder="example@mail.com" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="fld">
             <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -100,7 +114,7 @@ export default function LoginPage({ onSuccess, signupTo, notice }) {
           <button className="btn pri" type="submit" disabled={busy} style={{ width: '100%', minHeight: 52, fontSize: 15 }}>
             {busy ? 'Prijavljujem…' : 'Prijavi se'} <Icon name="arrowRight" />
           </button>
-          {signupTo && (
+          {signupTo && role === 'STUDENT' && (
             <>
               <div className="row" style={{ gap: 14, color: 'var(--mute)', fontSize: 13 }}>
                 <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
@@ -110,10 +124,12 @@ export default function LoginPage({ onSuccess, signupTo, notice }) {
               <Link className="btn" to={signupTo} style={{ width: '100%', minHeight: 52 }}>Napravi nalog učenika</Link>
             </>
           )}
-          <div className="row" style={{ alignItems: 'flex-start', gap: 12, padding: '14px 16px', borderRadius: 16, background: 'var(--tealSoft)', fontSize: 13.5 }}>
-            <span style={{ marginTop: 1 }}><Icon name="building" /></span>
-            <p>Firme i fakulteti dobijaju pristup od administratora, a mentore dodaje njihova organizacija. Svi se prijavljuju ovde.</p>
-          </div>
+          {role !== 'STUDENT' && (
+            <div className="row" style={{ alignItems: 'flex-start', gap: 12, padding: '14px 16px', borderRadius: 16, background: 'var(--tealSoft)', fontSize: 13.5 }}>
+              <span style={{ marginTop: 1 }}><Icon name={ROLES.find((r) => r[0] === role)[2]} /></span>
+              <p>{ROLES.find((r) => r[0] === role)[3]}</p>
+            </div>
+          )}
         </form>
       </main>
     </div>

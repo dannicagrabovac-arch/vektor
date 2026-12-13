@@ -46,7 +46,7 @@ const postOut = (p, savedSet) => ({
   status: p.status,
   createdAt: p.createdAt,
   saved: savedSet ? savedSet.has(p.id) : false,
-  org: { id: p.org.id, name: p.org.name, type: p.org.type, website: p.org.website },
+  org: { id: p.org.id, name: p.org.name, type: p.org.type, website: p.org.website, logoUrl: p.org.logoUrl },
   author: p.author ? { firstName: p.author.firstName, lastName: p.author.lastName } : null,
 });
 

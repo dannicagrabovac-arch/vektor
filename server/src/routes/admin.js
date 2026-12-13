@@ -53,7 +53,7 @@ router.get('/overview', async (_req, res) => {
 
 // ===== Organizacije =====
 router.get('/orgs', async (_req, res) => {
-  const list = await prisma.organization.findMany({ orderBy: { createdAt: 'desc' } });
+  const list = (await prisma.organization.findMany({ orderBy: { createdAt: 'desc' } })).sort((a, b) => (a.type === b.type ? 0 : a.type === 'FACULTY' ? -1 : 1));
   res.json({ orgs: await Promise.all(list.map(orgRow)) });
 });
 

@@ -181,7 +181,7 @@ export default function MentorNode() {
                 <button type="button" aria-label="Link" onClick={() => insert('[', '](https://)', 'tekst linka')}><Icon name="link" size={16} /></button>
                 <button type="button" aria-label="Ubaci sliku" onClick={() => fileRef.current?.click()}><Icon name="image" size={16} /></button>
                 <button type="button" aria-label="Ubaci kod" onClick={() => insert('\n```\n', '\n```\n', 'kod')}><Icon name="code" size={16} /></button>
-                <button type="button" aria-label="Meowl savet" onClick={() => insertLine('> **Meowl savet:** ')} style={{ fontSize: 11, fontWeight: 800, width: 'auto', padding: '0 8px' }}>Savet</button>
+                <button type="button" aria-label="Savet" onClick={() => insertLine('> **Savet:** ')} style={{ fontSize: 11, fontWeight: 800, width: 'auto', padding: '0 8px' }}>Savet</button>
                 <span style={{ flex: 1 }} />
                 <button type="button" aria-label="Pregled" aria-pressed={preview} onClick={() => setPreview((p) => !p)} style={{ width: 'auto', padding: '0 10px', fontSize: 12.5, fontWeight: 700, background: preview ? 'var(--surface2)' : undefined }}><Icon name="eye" size={14} />&nbsp;Pregled</button>
                 <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => { uploadImage(e.target.files[0]); e.target.value = ''; }} />

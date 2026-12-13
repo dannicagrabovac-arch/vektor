@@ -6,7 +6,7 @@ import { useToast } from '@shared/lib/toast';
 import { fmtNum } from '@shared/lib/utils';
 import { AdminShell } from '../shells.jsx';
 
-const EMPTY = { type: 'COMPANY', name: '', city: '', email: '', website: '', description: '', allowPrivateTree: true, postsNeedApproval: false };
+const EMPTY = { type: 'FACULTY', name: '', city: '', email: '', website: '', description: '', allowPrivateTree: true, postsNeedApproval: false };
 const ini = (n) => n.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const AVC = ['n', 'p', 'g', ''];
 
@@ -45,7 +45,7 @@ export default function AdminOrgs({ openNew = false }) {
 
   const openNewForm = () => { setEditId(null); setForm({ ...EMPTY }); };
   const openEdit = (o) => { setEditId(o.id); setForm({ type: o.type, name: o.name, city: o.city || '', email: o.email, website: o.website || '', description: o.description || '', allowPrivateTree: o.allowPrivateTree, postsNeedApproval: o.postsNeedApproval }); };
-  const close = () => { setForm(null); setEditId(null); if (openNew) nav('/organizacije', { replace: true }); };
+  const close = () => { setForm(null); setEditId(null); if (openNew) nav('/admin/organizacije', { replace: true }); };
 
   const del = async (o) => {
     if (!window.confirm(`Obrisati organizaciju „${o.name}” zajedno sa njenim nalozima i privatnim stablom? Ovo se ne može poništiti.`)) return;
@@ -66,14 +66,14 @@ export default function AdminOrgs({ openNew = false }) {
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h1 style={{ fontSize: 30, fontWeight: 800 }}>Organizacije</h1>
-          <p className="muted">Firme i fakulteti koji imaju nalog. Samo administrator ih dodaje, menja i briše.</p>
+          <p className="muted">Fakulteti i firme koji imaju nalog. Samo administrator ih dodaje, menja i briše.</p>
         </div>
         <button className="btn pri" onClick={openNewForm}><Icon name="plus" /> Nova organizacija</button>
       </header>
 
       {ov && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-          <div className="card kpi" style={{ flex: '1 1 200px', minWidth: 0 }}><div className="ki"><Icon name="building" /></div><b>{ov.orgs}</b><span className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>organizacije · {ov.companies} firmi, {ov.faculties} fakulteta</span></div>
+          <div className="card kpi" style={{ flex: '1 1 200px', minWidth: 0 }}><div className="ki"><Icon name="building" /></div><b>{ov.orgs}</b><span className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>organizacije · {ov.faculties} fakulteta, {ov.companies} firmi</span></div>
           <div className="card kpi" style={{ flex: '1 1 200px', minWidth: 0 }}><div className="ki"><Icon name="users" /></div><b>{fmtNum(ov.mentors)}</b><span className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>mentora</span></div>
           <div className="card kpi" style={{ flex: '1 1 200px', minWidth: 0 }}><div className="ki" style={{ background: 'var(--pink)', color: '#7A1F38' }}><Icon name="user" /></div><b>{fmtNum(ov.students)}</b><span className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>učenika</span></div>
           <div className="card kpi" style={{ flex: '1 1 200px', minWidth: 0 }}><div className="ki" style={{ background: 'var(--greenSoft)', color: 'var(--greenFg)' }}><Icon name="branch" /></div><b>{fmtNum(ov.nodes)}</b><span className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>tačaka na stablima</span></div>
@@ -83,7 +83,7 @@ export default function AdminOrgs({ openNew = false }) {
       <section className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
           <div className="seg" role="group" aria-label="Tip">
-            {[['all', 'Sve'], ['COMPANY', 'Firme'], ['FACULTY', 'Fakulteti']].map(([id, l]) => <button key={id} className={filter === id ? 'on' : ''} onClick={() => setFilter(id)}>{l}</button>)}
+            {[['all', 'Sve'], ['FACULTY', 'Fakulteti'], ['COMPANY', 'Firme']].map(([id, l]) => <button key={id} className={filter === id ? 'on' : ''} onClick={() => setFilter(id)}>{l}</button>)}
           </div>
           <label className="inpw" style={{ width: 280 }}><Icon name="search" /><input type="search" placeholder="Pretraži po nazivu ili gradu" aria-label="Pretraga organizacija" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         </div>
@@ -117,10 +117,10 @@ export default function AdminOrgs({ openNew = false }) {
           <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 18, fontWeight: 800 }}>Moderacija</h2><span className="chip pink">{modCount}</span></div>
           {modCount === 0 && <p className="muted" style={{ fontSize: 14 }}>Nema stavki koje čekaju.</p>}
           {mod?.questions.slice(0, 2).map((q) => (
-            <div key={q.id} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}><Icon name="flag" /><span style={{ flex: 1, fontSize: 14 }}>Prijavljeno pitanje na tački „{q.node}”</span><Link className="btn sm" to="/moderacija">Pogledaj</Link></div>
+            <div key={q.id} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}><Icon name="flag" /><span style={{ flex: 1, fontSize: 14 }}>Prijavljeno pitanje na tački „{q.node}”</span><Link className="btn sm" to="/admin/moderacija">Pogledaj</Link></div>
           ))}
           {mod?.posts.slice(0, 2).map((p) => (
-            <div key={p.id} className="row" style={{ padding: '10px 0' }}><Icon name="megaphone" /><span style={{ flex: 1, fontSize: 14 }}>Nova objava čeka odobrenje · {p.org}</span><Link className="btn sm" to="/moderacija">Pogledaj</Link></div>
+            <div key={p.id} className="row" style={{ padding: '10px 0' }}><Icon name="megaphone" /><span style={{ flex: 1, fontSize: 14 }}>Nova objava čeka odobrenje · {p.org}</span><Link className="btn sm" to="/admin/moderacija">Pogledaj</Link></div>
           ))}
         </section>
         <section className="card" style={{ flex: '1 1 360px', minWidth: 0, padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -128,7 +128,7 @@ export default function AdminOrgs({ openNew = false }) {
           <p className="muted" style={{ fontSize: 14 }}>Grane prvog nivoa uređuje admin. Mentori dodaju tačke unutar njih.</p>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             {topBranches.map((b) => <span key={b.id} className="chip">{b.name}</span>)}
-            <Link className="btn sm" to="/stablo"><Icon name="plus" size={14} /> Grana</Link>
+            <Link className="btn sm" to="/admin/stablo"><Icon name="plus" size={14} /> Grana</Link>
           </div>
         </section>
       </div>
@@ -172,11 +172,11 @@ function OrgModal({ form, setForm, editId, onClose, onSaved }) {
         </div>
         {err && <div className="errbox" role="alert">{err}</div>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }} role="radiogroup" aria-label="Tip organizacije">
-          <button className={`typ${form.type === 'COMPANY' ? ' on' : ''}`} role="radio" aria-checked={form.type === 'COMPANY'} onClick={() => setForm({ ...form, type: 'COMPANY' })}>
-            <Icon name="building" size={20} /><span><b style={{ display: 'block' }}>Firma</b><span className="hint">Kompanija, studio, startap</span></span>
-          </button>
           <button className={`typ${form.type === 'FACULTY' ? ' on' : ''}`} role="radio" aria-checked={form.type === 'FACULTY'} onClick={() => setForm({ ...form, type: 'FACULTY' })}>
             <Icon name="graduation" size={20} /><span><b style={{ display: 'block' }}>Fakultet</b><span className="hint">Sa smerovima kao delovima</span></span>
+          </button>
+          <button className={`typ${form.type === 'COMPANY' ? ' on' : ''}`} role="radio" aria-checked={form.type === 'COMPANY'} onClick={() => setForm({ ...form, type: 'COMPANY' })}>
+            <Icon name="building" size={20} /><span><b style={{ display: 'block' }}>Firma</b><span className="hint">Kompanija, studio, startap</span></span>
           </button>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>

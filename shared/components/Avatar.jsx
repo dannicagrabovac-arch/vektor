@@ -1,6 +1,7 @@
 import { initials, avClass } from '../lib/utils';
 
-export default function Avatar({ user, name, cls, style, big }) {
+export default function Avatar({ user, name, src, cls, style, big }) {
+  const img = src !== undefined ? src : user?.avatarUrl;
   let ini;
   let seed;
   if (user) {
@@ -14,10 +15,10 @@ export default function Avatar({ user, name, cls, style, big }) {
   const c = cls !== undefined ? cls : avClass(seed);
   return (
     <div
-      className={`av ${c}`}
+      className={`av ${c}${img ? ' hasimg' : ''}`}
       style={big ? { width: 56, height: 56, borderRadius: 18, fontSize: 18, ...style } : style}
     >
-      {ini}
+      {img ? <img src={img} alt="" /> : ini}
     </div>
   );
 }

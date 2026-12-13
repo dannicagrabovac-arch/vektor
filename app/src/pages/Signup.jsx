@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '@shared/components/Icon';
 import Logo from '@shared/components/Logo';
+import Avatar from '@shared/components/Avatar';
 import { useTheme } from '@shared/lib/theme';
 import { useAuth } from '@shared/lib/auth';
 import { api, setToken } from '@shared/lib/api';
 
-const INTERESTS = ['Programiranje', 'Elektronika', 'Fizika', 'Matematika', 'Dizajn', 'Biologija i medicina', 'Ekonomija', 'Pravo', 'Jezici', 'Umetnost', 'Psihologija', 'Ne znam još'];
-const GRADES = ['7. razred osnovne', '8. razred osnovne', '1. razred srednje', '2. razred srednje', '3. razred srednje', '4. razred srednje'];
+export const INTERESTS = ['Programiranje', 'Elektronika', 'Fizika', 'Matematika', 'Dizajn', 'Biologija i medicina', 'Ekonomija', 'Pravo', 'Jezici', 'Umetnost', 'Psihologija', 'Ne znam još'];
+export const GRADES = ['1. razred srednje', '2. razred srednje', '3. razred srednje', '4. razred srednje'];
 const STEPS = ['Nalog', 'O tebi', 'Interesovanja'];
 
 export default function Signup() {
@@ -17,7 +18,9 @@ export default function Signup() {
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [f, setF] = useState({ firstName: '', lastName: '', email: '', password: '', school: '', grade: GRADES[3], city: '', phone: '', interests: ['Programiranje', 'Elektronika', 'Fizika'], shareContact: true, acceptTerms: false });
+  const [f, setF] = useState({ firstName: '', lastName: '', email: '', password: '', bio: '', school: '', grade: GRADES[2], city: '', phone: '', interests: ['Programiranje', 'Elektronika', 'Fizika'], shareContact: true, acceptTerms: false });
+  const [photo, setPhoto] = useState(null); // { file, url }
+  const fileRef = useRef(null);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const toggleInterest = (i) => setF((s) => ({ ...s, interests: s.interests.includes(i) ? s.interests.filter((x) => x !== i) : [...s.interests, i] }));
 
@@ -38,8 +41,16 @@ export default function Signup() {
     if (step < 3) return setStep(step + 1);
     setBusy(true);
     try {
-      const { token } = await api.post('/auth/register', { ...f, phone: f.phone || undefined });
+      const { token } = await api.post('/auth/register', { ...f, bio: undefined, phone: f.phone || undefined });
       setToken(token);
+      if (photo || f.bio.trim()) {
+        try {
+          const avatarUrl = photo ? (await api.upload(photo.file)).url : undefined;
+          await api.put('/auth/profile', { avatarUrl, bio: f.bio.trim() || undefined });
+        } catch {
+          /* nalog je napravljen, slika i opis se mogu dodati kasnije u profilu */
+        }
+      }
       await refresh();
       nav('/', { replace: true });
     } catch (e) {
@@ -60,7 +71,7 @@ export default function Signup() {
           Počni od centra.<br />
           <span style={{ color: '#B8D8D8' }}>Stablo raste sa tobom.</span>
         </h2>
-        <p style={{ color: '#D5E8E8', fontSize: 16, maxWidth: '42ch' }}>Rešavaj zadatke koje prave pravi mentori iz firmi i sa fakulteta, i otkrij šta ti najbolje ide.</p>
+        <p style={{ color: '#D5E8E8', fontSize: 16, maxWidth: '42ch' }}>Rešavaj zadatke koje prave pravi mentori sa fakulteta i iz firmi, i otkrij šta ti najbolje ide.</p>
       </section>
       <main style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -85,15 +96,27 @@ export default function Signup() {
           {step === 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-                <div className="fld" style={{ flex: '1 1 180px' }}><label className="lbl" htmlFor="ime">Ime</label><input className="inp" id="ime" placeholder="Ana" value={f.firstName} onChange={set('firstName')} autoComplete="given-name" /></div>
-                <div className="fld" style={{ flex: '1 1 180px' }}><label className="lbl" htmlFor="prz">Prezime</label><input className="inp" id="prz" placeholder="Nikolić" value={f.lastName} onChange={set('lastName')} autoComplete="family-name" /></div>
+                <div className="fld" style={{ flex: '1 1 180px' }}><label className="lbl" htmlFor="ime">Ime</label><input className="inp" id="ime" placeholder="Upiši ime" value={f.firstName} onChange={set('firstName')} autoComplete="given-name" /></div>
+                <div className="fld" style={{ flex: '1 1 180px' }}><label className="lbl" htmlFor="prz">Prezime</label><input className="inp" id="prz" placeholder="Upiši prezime" value={f.lastName} onChange={set('lastName')} autoComplete="family-name" /></div>
               </div>
-              <div className="fld"><label className="lbl" htmlFor="sem">Email</label><input className="inp" id="sem" type="email" placeholder="ime@primer.rs" value={f.email} onChange={set('email')} autoComplete="email" /></div>
+              <div className="fld"><label className="lbl" htmlFor="sem">Email</label><input className="inp" id="sem" type="email" placeholder="example@mail.com" value={f.email} onChange={set('email')} autoComplete="email" /></div>
               <div className="fld"><label className="lbl" htmlFor="spw">Lozinka</label><input className="inp" id="spw" type="password" placeholder="Najmanje 8 znakova" value={f.password} onChange={set('password')} autoComplete="new-password" /><span className="hint">Koristi slova i bar jedan broj.</span></div>
             </div>
           )}
           {step === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="row" style={{ gap: 16 }}>
+                <Avatar name={`${f.firstName} ${f.lastName}`.trim() || '?'} src={photo?.url || null} style={{ width: 84, height: 84, borderRadius: 26, fontSize: 28 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <b>Slika profila <span className="muted" style={{ fontWeight: 500 }}>(nije obavezno)</span></b>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn sm" onClick={() => fileRef.current?.click()}><Icon name="camera" size={16} /> {photo ? 'Promeni' : 'Dodaj sliku'}</button>
+                    {photo && <button type="button" className="btn sm" onClick={() => { URL.revokeObjectURL(photo.url); setPhoto(null); }}>Ukloni</button>}
+                  </div>
+                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => { const file = e.target.files[0]; if (file && /^image\/(png|jpe?g|gif|webp)$/.test(file.type)) setPhoto({ file, url: URL.createObjectURL(file) }); e.target.value = ''; }} />
+                </div>
+              </div>
+              <div className="fld"><label className="lbl" htmlFor="bio">O tebi <span className="muted" style={{ fontWeight: 500 }}>(nije obavezno)</span></label><textarea className="inp" id="bio" maxLength={300} style={{ minHeight: 76 }} placeholder="Nekoliko rečenica o tebi." value={f.bio} onChange={set('bio')} /></div>
               <div className="fld"><label className="lbl" htmlFor="sk">Škola</label><input className="inp" id="sk" placeholder="npr. Prva kragujevačka gimnazija" value={f.school} onChange={set('school')} /></div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
                 <div className="fld" style={{ flex: '1 1 180px' }}><label className="lbl" htmlFor="raz">Razred</label><select className="inp" id="raz" value={f.grade} onChange={set('grade')}>{GRADES.map((g) => <option key={g}>{g}</option>)}</select></div>
@@ -118,7 +141,7 @@ export default function Signup() {
               {step < 3 ? 'Dalje' : busy ? 'Pravim nalog…' : 'Kreiraj nalog'} <Icon name={step < 3 ? 'arrowRight' : 'check'} />
             </button>
           </div>
-          <p className="hint" style={{ textAlign: 'center' }}>Predstavljaš firmu ili fakultet? Profile organizacija dodaje administrator.</p>
+          <p className="hint" style={{ textAlign: 'center' }}>Predstavljaš fakultet ili firmu? Profile organizacija dodaje administrator. Prijavi se na prijavi izborom „Fakultet / Firma“.</p>
         </div>
       </main>
     </div>

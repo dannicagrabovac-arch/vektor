@@ -21,8 +21,14 @@ export default function StudentShell({ children }) {
       title: 'Zajednica',
       items: [
         { to: '/rang-lista', icon: 'trophy', label: 'Rang lista' },
-        { to: '/prilike', icon: 'megaphone', label: 'Prilike', count: summary?.newPosts },
+        { to: '/prilike', icon: 'megaphone', label: 'Prilike' },
         { to: '/pitanja', icon: 'question', label: 'Moja pitanja' },
+      ],
+    },
+    {
+      title: 'Nalog',
+      items: [
+        { to: '/profil', icon: 'user', label: 'Moj profil' },
       ],
     },
   ];
@@ -31,13 +37,13 @@ export default function StudentShell({ children }) {
       groups={groups}
       home="/"
       me={
-        <div className="me">
+        <Link className="me" to="/profil" aria-label="Moj profil" style={{ textDecoration: 'none', color: 'inherit' }}>
           <Avatar user={user} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>{user.firstName} {user.lastName}</div>
             <div className="muted" style={{ fontSize: 12 }}>{levelText(summary)}</div>
           </div>
-        </div>
+        </Link>
       }
     >
       {children}

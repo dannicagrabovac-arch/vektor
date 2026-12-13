@@ -57,8 +57,10 @@ app.use('/uploads', express.static(uploads, { index: false, setHeaders: (r) => r
 const adminDist = path.join(root, 'public', 'admin');
 const appDist = path.join(root, 'public', 'app');
 if (fs.existsSync(adminDist)) {
-  app.use('/admin', express.static(adminDist));
-  app.get(/^\/admin(\/.*)?$/, (_req, res) => res.sendFile(path.join(adminDist, 'index.html')));
+  // panel (admin, firma, fakultet, mentor) – fajlovi su pod /admin/assets, a stranice su na vrhu: /admin, /firma, /fakultet, /mentor
+  app.use('/admin/assets', express.static(path.join(adminDist, 'assets')), (_req, res) => res.status(404).end());
+  app.use('/admin', express.static(adminDist, { index: false })); // logo.svg i ostali javni fajlovi
+  app.get(/^\/(admin|firma|fakultet|mentor|postavi-lozinku)(\/.*)?$/, (_req, res) => res.sendFile(path.join(adminDist, 'index.html')));
 }
 if (fs.existsSync(appDist)) {
   app.use(express.static(appDist));

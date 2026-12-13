@@ -4,7 +4,7 @@ Platforma za učenje preko grananog stabla znanja. Učenik, mentor, firma/fakult
 
 - `server/` Express + Prisma (PostgreSQL), služi i build-ove aplikacija
 - `app/` React aplikacija za učenike (`/`)
-- `admin/` React panel za admina, firme/fakultete i mentore (`/admin`)
+- `admin/` React panel. Rute: `/admin` (admin, ulaz sa šifrom), `/fakultet` i `/firma` (nalozi organizacija), `/mentor`. Obična prijava je na početnoj (`/prijava`)
 - `shared/` zajednički stilovi, komponente i lib (alias `@shared`)
 
 ## Pokretanje
@@ -24,9 +24,10 @@ U dev režimu su origin-i različiti, pa se osoblje prijavljuje posebno na admin
 
 | Uloga | Email |
 |---|---|
-| Admin | admin@vektor.rs |
 | Firma | kontakt@volta.primer |
 | Mentor | jelena.m@volta.primer |
 | Učenik | ana.n@primer.rs |
 
-Pozivnice nemaju slanje mejla: link `/admin/postavi-lozinku/<token>` se vraća u odgovoru i ispisuje u logu servera.
+**Admin panel** ima posebnu stranicu za ulaz: `/admin`. Prijavljuje se samo šifrom koja je u `server/.env` kao `ADMIN_PASSWORD` (admin nalog se ne prijavljuje preko običnog logina).
+
+Pozivnice nemaju slanje mejla: link `http://localhost:<PORT>/postavi-lozinku/<token>` (PORT iz `server/.env`) se vraća u odgovoru i ispisuje u logu servera.

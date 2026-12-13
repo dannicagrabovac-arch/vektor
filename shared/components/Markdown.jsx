@@ -1,8 +1,8 @@
-import Mascot from './Mascot';
+import Icon from './Icon';
 
 // Mali, bezbedan renderer za tekst lekcija/zadataka (bez dangerouslySetInnerHTML).
 // Podržano: ## naslovi, **podebljano**, *kurziv*, `kod`, ``` blok ```, - liste, [tekst](http-link),
-// ![opis](slika), i "> Meowl savet: ..." kao kartica sa maskotom.
+// ![opis](slika), i "> Savet: ..." kao kartica sa savetom.
 
 const SAFE_URL = /^(https?:\/\/|\/)[^\s]*$/i;
 
@@ -71,7 +71,7 @@ export default function Markdown({ source = '' }) {
       while (i < lines.length && lines[i].startsWith('>')) buf.push(lines[i++].replace(/^>\s?/, ''));
       blocks.push(
         <div key={blocks.length} className="callout">
-          <Mascot size={56} />
+          <span style={{ flex: 'none', width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: '#FFFFFF66', color: 'inherit' }}><Icon name="star" size={20} /></span>
           <p>{inline(buf.join(' '), `c${blocks.length}`)}</p>
         </div>,
       );

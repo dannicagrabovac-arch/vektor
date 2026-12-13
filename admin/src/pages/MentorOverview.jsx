@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '@shared/components/Icon';
 import Avatar from '@shared/components/Avatar';
-import Mascot from '@shared/components/Mascot';
+import { useAuth } from '@shared/lib/auth';
 import { api } from '@shared/lib/api';
 import { useToast } from '@shared/lib/toast';
 import { timeAgo } from '@shared/lib/utils';
@@ -18,6 +18,7 @@ const greet = () => {
 export default function MentorOverview() {
   const toast = useToast();
   const nav = useNavigate();
+  const { user } = useAuth();
   const [d, setD] = useState(null);
   const [selId, setSelId] = useState(null);
   const [comment, setComment] = useState('');
@@ -61,7 +62,7 @@ export default function MentorOverview() {
     <MentorShell pending={d.stats.pending} questions={d.stats.questions}>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div className="row" style={{ gap: 16 }}>
-          <div className="flap halo" style={{ width: 64 }}><Mascot size={64} /></div>
+          <Link to="/mentor/profil" aria-label="Moj profil"><Avatar user={user} style={{ width: 64, height: 64, borderRadius: 20, fontSize: 22 }} /></Link>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <h1 style={{ fontSize: 30, fontWeight: 800 }}>{greet()}, {d.me.firstName}</h1>
             <p className="muted">{d.me.org}{d.branches.length ? ` · mentor na granama ${d.branches.join(', ')}` : ''}</p>
