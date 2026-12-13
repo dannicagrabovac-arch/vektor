@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireRole } from '../auth.js';
-import { httpError, parse, levelInfo, computeStatuses, awardXp, MIN_LEVEL_TO_ASK, getGeneralTree } from '../util.js';
+import { httpError, parse, levelInfo, computeStatuses, latestSubmissionStatuses, hintsOf, xpAfterHints, awardXp, MIN_LEVEL_TO_ASK, getGeneralTree } from '../util.js';
 
 const router = Router();
 const S = requireRole('STUDENT');
@@ -53,7 +53,8 @@ router.get('/trees/:id/map', S, async (req, res) => {
     prisma.node.findMany({ where: { treeId: tree.id, status: 'PUBLISHED' }, include: { branch: { include: { parent: true } }, author: true, org: true } }),
     prisma.progress.findMany({ where: { userId: req.user.id, node: { treeId: tree.id } } }),
   ]);
-  const { status, curId } = computeStatuses(nodes, progress);
+  const subs = await latestSubmissionStatuses(req.user.id, nodes.map((n) => n.id));
+  const { status, curId } = computeStatuses(nodes, progress, subs);
   const vis = nodes.filter((n) => status.get(n.id) !== 'lock');
   const done = vis.filter((n) => status.get(n.id) === 'done' && n.type !== 'START').length;
   res.json({
@@ -130,7 +131,8 @@ async function loadNodeFor(req) {
     prisma.node.findMany({ where: { treeId: node.treeId, status: 'PUBLISHED' } }),
     prisma.progress.findMany({ where: { userId: req.user.id, node: { treeId: node.treeId } } }),
   ]);
-  const { status } = computeStatuses(nodes, progress);
+  const subs = await latestSubmissionStatuses(req.user.id, nodes.map((n) => n.id));
+  const { status } = computeStatuses(nodes, progress, subs);
   return { node, status: status.get(node.id), nodes, progress };
 }
 
@@ -151,12 +153,18 @@ router.get('/nodes/:id', S, async (req, res) => {
     orderBy: { createdAt: 'desc' },
     take: 30,
   });
-  const next = nodes.filter((n) => n.parentId === node.id && n.type !== 'GOAL').sort((a, b) => a.createdAt - b.createdAt)[0];
+  const nexts = nodes.filter((n) => n.parentId === node.id && n.type !== 'GOAL').sort((a, b) => a.createdAt - b.createdAt);
+  const next = nexts[0];
   const cfg = node.config || {};
   const quiz = cfg.quiz ? { question: cfg.quiz.question, options: cfg.quiz.options } : null;
   const done = status === 'done';
+  const prog = await prisma.progress.findUnique({ where: { userId_nodeId: { userId: req.user.id, nodeId: node.id } } });
+  const used = prog?.hintsUsed || [];
+  const hints = hintsOf(node).map((h, i) => ({ index: i, cost: h.cost || 0, opened: used.includes(i), text: used.includes(i) || done ? h.text : null }));
 
   res.json({
+    hints,
+    xpNow: xpAfterHints(node, used),
     node: {
       id: node.id,
       type: node.type,
@@ -175,6 +183,7 @@ router.get('/nodes/:id', S, async (req, res) => {
       criteria: cfg.criteria || [],
       sample: cfg.sample || null,
       quiz,
+      nexts: nexts.map((n) => ({ id: n.id, title: n.title, type: n.type })),
       unlocks: next ? { id: next.id, title: next.title, type: next.type } : null,
     },
     done,
@@ -188,6 +197,7 @@ router.get('/nodes/:id', S, async (req, res) => {
         id: s.id,
         attempt: s.attempt,
         status: s.status,
+        xp: s.xpAwarded,
         kind: s.kind,
         language: s.language,
         content: s.content,
@@ -256,10 +266,15 @@ router.post('/nodes/:id/submit', S, async (req, res) => {
   const { node, status } = await loadNodeFor(req);
   if (node.type !== 'TASK' || status === 'lock') throw httpError(400, 'Nije zadatak ili je zaključan.');
   if (status === 'done') throw httpError(409, 'Ovaj zadatak je već završen.');
+  // dok čeka pregled, učenik može da izmeni predato rešenje (ostaje "čeka se")
+  const pend = await prisma.submission.findFirst({ where: { nodeId: node.id, userId: req.user.id, status: 'PENDING' } });
   const kinds = node.config?.kinds?.length ? node.config.kinds : ['CODE', 'TEXT', 'FILE'];
   if (!kinds.includes(d.kind)) throw httpError(400, 'Ovaj način predaje nije dozvoljen za zadatak.');
   if (d.kind === 'FILE' ? !d.fileUrl : !d.content?.trim()) throw httpError(400, d.kind === 'FILE' ? 'Dodaj fajl pre predaje.' : 'Rešenje je prazno.');
-  if (await prisma.submission.findFirst({ where: { nodeId: node.id, userId: req.user.id, status: 'PENDING' } })) throw httpError(409, 'Rešenje već čeka pregled mentora.');
+  if (pend) {
+    await prisma.submission.update({ where: { id: pend.id }, data: { kind: d.kind, language: d.language || null, content: d.content ?? null, fileName: d.fileName || null, fileUrl: d.fileUrl || null } });
+    return res.json({ ok: true, attempt: pend.attempt, edited: true });
+  }
 
   const n = await prisma.submission.count({ where: { nodeId: node.id, userId: req.user.id, status: { not: 'DRAFT' } } });
   await prisma.$transaction(async (tx) => {
@@ -271,6 +286,23 @@ router.post('/nodes/:id/submit', S, async (req, res) => {
     if (node.authorId) await tx.notification.create({ data: { userId: node.authorId, text: `${fullName(req.user)} je predao/la rešenje: ${node.title}.` } });
   });
   res.status(201).json({ ok: true, attempt: n + 1 });
+});
+
+router.post('/nodes/:id/hints/:index', S, async (req, res) => {
+  const i = Number(req.params.index);
+  const { node, status } = await loadNodeFor(req);
+  if (status === 'lock' || status === 'done') throw httpError(400, 'Hint nije dostupan.');
+  const hints = hintsOf(node);
+  if (!Number.isInteger(i) || !hints[i]) throw httpError(404, 'Hint ne postoji.');
+  const prev = await prisma.progress.findUnique({ where: { userId_nodeId: { userId: req.user.id, nodeId: node.id } } });
+  const used = prev?.hintsUsed || [];
+  const next = used.includes(i) ? used : [...used, i];
+  await prisma.progress.upsert({
+    where: { userId_nodeId: { userId: req.user.id, nodeId: node.id } },
+    create: { userId: req.user.id, nodeId: node.id, hintsUsed: next },
+    update: { hintsUsed: next },
+  });
+  res.json({ text: hints[i].text, cost: hints[i].cost || 0, xpNow: xpAfterHints(node, next) });
 });
 
 router.post('/nodes/:id/complete', S, async (req, res) => {

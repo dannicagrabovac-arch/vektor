@@ -81,6 +81,7 @@ export function MentorShell({ children, pending = 0, questions = 0 }) {
           title: 'Mentor',
           items: [
             { to: '/mentor', icon: 'grid', label: 'Pregled', end: true },
+            { to: '/mentor/stablo', icon: 'branch', label: 'Stablo' },
             { to: '/mentor/nova-tacka', icon: 'plus', label: 'Nova tačka' },
             { to: '/mentor#resenja', icon: 'inbox', label: 'Rešenja', count: pending, hash: true },
             { to: '/mentor#pitanja', icon: 'question', label: 'Pitanja učenika', count: questions, hash: true },

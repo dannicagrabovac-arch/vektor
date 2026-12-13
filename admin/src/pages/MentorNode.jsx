@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '@shared/components/Icon';
 import Avatar from '@shared/components/Avatar';
 import Markdown from '@shared/components/Markdown';
@@ -7,6 +7,7 @@ import { api } from '@shared/lib/api';
 import { useAuth } from '@shared/lib/auth';
 import { useToast } from '@shared/lib/toast';
 import { MentorShell } from '../shells.jsx';
+import TreeEditor from '../components/TreeEditor.jsx';
 
 const KINDS = [['CODE', 'Kod'], ['TEXT', 'Tekst'], ['FILE', 'Fajl']];
 
@@ -16,6 +17,7 @@ export default function MentorNode() {
   const nav = useNavigate();
   const toast = useToast();
   const { user } = useAuth();
+  const [qs] = useSearchParams();
   const taRef = useRef(null);
   const fileRef = useRef(null);
 
@@ -24,11 +26,12 @@ export default function MentorNode() {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({
-    type: 'TASK', title: '', content: '', xp: 60, minutes: 25, difficulty: '', required: true,
+    type: 'TASK', title: '', content: '', xp: 60, minutes: 25, difficulty: '', required: true, hints: [],
     kinds: ['CODE', 'TEXT'], criteria: '', sampleIn: '', sampleOut: '',
     quizOn: false, quizQ: '', quizOpts: ['', '', ''], quizCorrect: 0, quizExplain: '',
   });
-  const [place, setPlace] = useState({ treeId: '', branchId: '', afterId: '' });
+  const [place, setPlace] = useState(() => ({ treeId: qs.get('tree') || '', branchId: qs.get('branch') || '', afterId: qs.get('after') || '', beforeId: qs.get('before') || '' }));
+  const [pmap, setPmap] = useState(null);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export default function MentorNode() {
       const c = n.config || {};
       setPlace({ treeId: n.treeId, branchId: n.branchId, afterId: n.afterId });
       setF({
-        type: n.type, title: n.title, content: n.content || '', xp: n.xp, minutes: n.minutes, difficulty: n.difficulty || '', required: n.required,
+        type: n.type, title: n.title, content: n.content || '', xp: n.xp, minutes: n.minutes, difficulty: n.difficulty || '', required: n.required, hints: c.hints || [],
         kinds: c.kinds || ['CODE', 'TEXT'], criteria: (c.criteria || []).join('\n'), sampleIn: c.sample?.input || '', sampleOut: c.sample?.output || '',
         quizOn: !!c.quiz, quizQ: c.quiz?.question || '', quizOpts: c.quiz?.options?.length ? c.quiz.options : ['', '', ''], quizCorrect: c.quiz?.correct || 0, quizExplain: c.quiz?.explain || '',
         status: n.status,
@@ -60,19 +63,21 @@ export default function MentorNode() {
     setPlace({ treeId: t.id, branchId: b.id, afterId: last ? last.id : t.startId });
   }, [trees, editing, place.treeId]);
 
-  const nodeTitle = useMemo(() => {
-    const m = {};
-    trees?.forEach((t) => {
-      if (t.startId) m[t.startId] = 'Start';
-      t.branches.forEach((b) => b.nodes.forEach((n) => (m[n.id] = n.title)));
-    });
-    return m;
-  }, [trees]);
+  useEffect(() => {
+    if (!place.treeId) return;
+    api.get(`/mentor/trees/${place.treeId}/map`).then(setPmap).catch(() => {});
+  }, [place.treeId, place.afterId, place.beforeId]);
+  const nodeTitle = useMemo(() => Object.fromEntries((pmap?.nodes || []).map((n) => [n.id, n.t === 'S' ? 'Start' : n.title])), [pmap]);
+  const marker = useMemo(() => {
+    const a = pmap?.nodes.find((n) => n.id === place.afterId);
+    const b = place.beforeId ? pmap?.nodes.find((n) => n.id === place.beforeId) : null;
+    return a ? { afterId: a.id, pos: b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null } : null;
+  }, [pmap, place.afterId, place.beforeId]);
 
   const tree = trees?.find((t) => t.id === place.treeId);
   const branch = tree?.branches.find((b) => b.id === place.branchId);
   const placeMain = tree && branch ? `${tree.name} · ${branch.label}` : 'Izaberi mesto';
-  const placeSub = place.afterId ? `Posle „${nodeTitle[place.afterId] || '…'}”` : '';
+  const placeSub = place.afterId ? (place.beforeId ? `Između „${nodeTitle[place.afterId] || '…'}” i „${nodeTitle[place.beforeId] || '…'}”` : `Posle „${nodeTitle[place.afterId] || '…'}”`) : '';
 
   const insert = (before, after = before, placeholder = '') => {
     const ta = taRef.current;
@@ -111,6 +116,7 @@ export default function MentorNode() {
             kinds: f.kinds.length ? f.kinds : ['TEXT'],
             criteria: f.criteria.split('\n').map((s) => s.trim()).filter(Boolean),
             sample: f.sampleIn || f.sampleOut ? { input: f.sampleIn, output: f.sampleOut } : undefined,
+            hints: f.hints.filter((h) => h.text.trim()).map((h) => ({ text: h.text.trim(), cost: Number(h.cost) || 0 })),
           }
         : f.quizOn && f.quizQ.trim() && f.quizOpts.filter((o) => o.trim()).length >= 2
           ? { quiz: { question: f.quizQ.trim(), options: f.quizOpts.map((o) => o.trim()).filter(Boolean), correct: Math.min(f.quizCorrect, f.quizOpts.filter((o) => o.trim()).length - 1), explain: f.quizExplain || undefined } }
@@ -124,7 +130,7 @@ export default function MentorNode() {
       if (editing) await api.put(`/mentor/nodes/${id}`, body);
       else await api.post('/mentor/nodes', body);
       toast(status === 'DRAFT' ? 'Nacrt je sačuvan.' : 'Tačka je objavljena na stablu.');
-      nav('/mentor');
+      nav('/mentor/stablo');
     } catch (e) {
       toast(e.message, 'err');
     } finally {
@@ -142,11 +148,6 @@ export default function MentorNode() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h1 style={{ fontSize: 30, fontWeight: 800 }}>{editing ? 'Izmena tačke na stablu' : 'Nova tačka na stablu'}</h1>
           <p className="muted">Lekcija uči, zadatak proverava. Obe mogu da budu uslov za dalje.</p>
-        </div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <Link className="btn" to="/mentor">Otkaži</Link>
-          <button className="btn" disabled={busy} onClick={() => save('DRAFT')}>Sačuvaj nacrt</button>
-          <button className="btn pri" disabled={busy} onClick={() => save('PUBLISHED')}><Icon name="check" /> {editing ? 'Sačuvaj izmene' : 'Objavi tačku'}</button>
         </div>
       </header>
 
@@ -169,6 +170,14 @@ export default function MentorNode() {
               <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block', fontSize: 14.5 }}>{placeMain}</b><span className="hint">{placeSub}</span></span>
               <span className="chip teal">Izaberi na stablu</span>
             </button>
+            {tree && tree.branches.length > 1 && (
+              <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                <label className="hint" htmlFor="brsel">Grana:</label>
+                <select className="inp" id="brsel" style={{ width: 'auto', minHeight: 40 }} value={place.branchId} onChange={(e) => setPlace({ ...place, branchId: e.target.value })}>
+                  {tree.branches.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="fld"><span className="lbl">Sadržaj</span>
@@ -209,6 +218,18 @@ export default function MentorNode() {
                 <div className="fld" style={{ flex: '1 1 200px' }}><label className="lbl" htmlFor="si">Primer ulaza</label><textarea className="inp" id="si" style={{ minHeight: 70, fontFamily: 'ui-monospace, Menlo, monospace' }} value={f.sampleIn} onChange={set('sampleIn')} /></div>
                 <div className="fld" style={{ flex: '1 1 200px' }}><label className="lbl" htmlFor="so">Primer izlaza</label><textarea className="inp" id="so" style={{ minHeight: 70, fontFamily: 'ui-monospace, Menlo, monospace' }} value={f.sampleOut} onChange={set('sampleOut')} /></div>
               </div>
+              <div className="fld" style={{ gap: 10 }}>
+                <label className="lbl">Hintovi (učenik ih otvara dok radi; svaki može da smanji XP)</label>
+                {f.hints.map((h, i) => (
+                  <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+                    <textarea className="inp" aria-label={`Hint ${i + 1}`} style={{ minHeight: 56, flex: 1 }} value={h.text} onChange={(e) => setF((s) => ({ ...s, hints: s.hints.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) }))} placeholder="Tekst hinta" />
+                    <input className="inp" type="number" min="0" max="500" aria-label="Cena u XP" title="Koliko XP košta" style={{ width: 90 }} value={h.cost} onChange={(e) => setF((s) => ({ ...s, hints: s.hints.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)) }))} />
+                    <button type="button" className="ib sm" aria-label="Ukloni hint" onClick={() => setF((s) => ({ ...s, hints: s.hints.filter((_, j) => j !== i) }))}><Icon name="x" /></button>
+                  </div>
+                ))}
+                {f.hints.length < 6 && <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setF((s) => ({ ...s, hints: [...s.hints, { text: '', cost: 5 }] }))}><Icon name="plus" size={14} /> Dodaj hint</button>}
+                <span className="hint">Cena je u XP. Učenik uvek dobija bar 30% nagrade.</span>
+              </div>
               <div className="fld"><label className="lbl" htmlFor="kr">Šta proveravaš (vidi učenik) – jedna stavka po redu</label><textarea className="inp" id="kr" style={{ minHeight: 80 }} value={f.criteria} onChange={set('criteria')} placeholder={'Radi kada su svi brojevi isti.\nNe sortira ceo niz.'} /></div>
             </>
           ) : (
@@ -242,96 +263,44 @@ export default function MentorNode() {
               <button className={`toggle${f.required ? ' on' : ''}`} onClick={() => setF({ ...f, required: !f.required })} aria-label="Obavezna tačka" aria-pressed={f.required}><i /></button>
             </div>
           </div>
+          <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+            <Link className="btn" to="/mentor/stablo">Otkaži</Link>
+            <button className="btn" disabled={busy} onClick={() => save('DRAFT')}>Sačuvaj nacrt</button>
+            <button className="btn pri" disabled={busy} onClick={() => save('PUBLISHED')}><Icon name="check" /> {editing ? 'Sačuvaj izmene' : 'Objavi tačku'}</button>
+          </div>
         </section>
-
-        <aside style={{ flex: '1 1 300px', maxWidth: 380, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="eyebrow">Gde se pojavljuje</div>
-            <div style={{ position: 'relative', aspectRatio: '4 / 3', borderRadius: 16, backgroundColor: 'var(--surface2)', backgroundImage: 'radial-gradient(var(--dot) 1.3px, transparent 1.4px)', backgroundSize: '18px 18px', overflow: 'hidden' }}>
-              <svg viewBox="0 0 300 225" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-                <path d="M70 180 Q100 140 130 130" fill="none" stroke="#2A7F62" strokeWidth="4" strokeLinecap="round" />
-                <path d="M130 130 Q170 100 190 80" fill="none" stroke="#2A7F62" strokeWidth="4" strokeLinecap="round" />
-                <path d="M190 80 Q230 60 250 40" fill="none" stroke="#EF476F" strokeWidth="4" strokeDasharray="8 8" strokeLinecap="round" />
-              </svg>
-              {[[23, 80, '#2A7F62'], [43, 58, '#2A7F62'], [63, 36, 'var(--pri)']].map(([l, t, c]) => <div key={l} style={{ position: 'absolute', left: `${l}%`, top: `${t}%`, transform: 'translate(-50%, -50%)', width: 30, height: 30, borderRadius: 10, background: c }} />)}
-              <div style={{ position: 'absolute', left: '83%', top: '18%', transform: 'translate(-50%, -50%)', width: 38, height: 38, borderRadius: 12, background: '#FFD9DA', border: '3px dashed #EF476F' }} />
-              <span className="chip pink" style={{ position: 'absolute', right: 8, bottom: 8 }}>Nova tačka</span>
-            </div>
-            <p className="hint">{placeMain}{placeSub ? `: ${placeSub.toLowerCase()}` : ''}. Učenici koji su završili prethodnu tačku dobijaju obaveštenje.</p>
-            <button className="btn sm" onClick={() => setMapOpen(true)} style={{ alignSelf: 'flex-start' }}>Promeni mesto</button>
-          </section>
-          <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="eyebrow">Pregled za učenika</div>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-              <span className={`chip ${isTask ? 'out' : 'teal'}`}>{isTask ? 'Zadatak' : 'Lekcija'}</span>
-              <span className="chip green">+{f.xp || 0} XP</span>
-              <span className="chip">{f.minutes || 0} min</span>
-            </div>
-            <b style={{ fontSize: 17 }}>{f.title || 'Naziv tačke'}</b>
-            <div className="row"><Avatar user={user} /><span style={{ fontSize: 13.5, fontWeight: 700 }}>{user.firstName} {user.lastName} · {user.org?.name}</span></div>
-          </section>
-        </aside>
       </div>
 
-      {mapOpen && trees && <MapModal trees={trees} place={place} setPlace={setPlace} editingId={editing ? id : null} title={f.title || 'Nova tačka'} onClose={() => setMapOpen(false)} placeMain={placeMain} placeSub={placeSub} />}
+      {mapOpen && trees && <PickModal trees={trees} place={place} setPlace={setPlace} editingId={editing ? id : null} onClose={() => setMapOpen(false)} placeMain={placeMain} placeSub={placeSub} marker={marker} />}
     </MentorShell>
   );
 }
 
-function MapModal({ trees, place, setPlace, editingId, title, onClose, placeMain, placeSub }) {
-  const tree = trees.find((t) => t.id === place.treeId) || trees[0];
+function PickModal({ trees, place, setPlace, editingId, onClose, placeMain, placeSub, marker }) {
   return (
     <div className="overlay">
-      <section className="card" role="dialog" aria-modal="true" aria-labelledby="mapt" style={{ width: '100%', maxWidth: 920, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <section className="card" role="dialog" aria-modal="true" aria-labelledby="mapt" style={{ width: '100%', maxWidth: 1000, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><h2 id="mapt" style={{ fontSize: 22, fontWeight: 800 }}>Gde ide nova tačka?</h2><p className="muted" style={{ fontSize: 14 }}>Pritisni plus posle tačke na koju se nastavlja, ili plus na kraju grane.</p></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 id="mapt" style={{ fontSize: 22, fontWeight: 800 }}>Gde ide nova tačka?</h2>
+            <p className="muted" style={{ fontSize: 14 }}>Isto stablo kao kod učenika. Plus na tački dodaje novu tačku posle nje (tačka može da vodi ka više tačaka), a plus na vezi ubacuje tačku između dve povezane.</p>
+          </div>
           <button className="ib" onClick={onClose} aria-label="Zatvori"><Icon name="x" /></button>
         </div>
+        {trees.length > 1 && (
+          <div className="seg" role="group" aria-label="Stablo" style={{ alignSelf: 'flex-start' }}>
+            {trees.map((t) => <button key={t.id} className={t.id === place.treeId ? 'on' : ''} onClick={() => t.id !== place.treeId && setPlace({ treeId: t.id, branchId: t.branches[0]?.id || '', afterId: t.startId, beforeId: '' })}>{t.name}</button>)}
+          </div>
+        )}
+        <TreeEditor
+          treeId={place.treeId}
+          disabledId={editingId}
+          marker={marker}
+          height="55vh"
+          showEdit={false}
+          onAdd={(p) => { setPlace({ treeId: p.treeId, branchId: p.branchId, afterId: p.afterId, beforeId: p.beforeId || '' }); onClose(); }}
+        />
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div className="seg" role="group" aria-label="Stablo">
-            {trees.map((t) => <button key={t.id} className={t.id === tree.id ? 'on' : ''} onClick={() => t.id !== tree.id && setPlace({ treeId: t.id, branchId: '', afterId: '' })}>{t.name}</button>)}
-          </div>
-          <div className="row" style={{ gap: 14, flexWrap: 'wrap', fontSize: 13, fontWeight: 600, color: 'var(--mute)' }}>
-            <span className="row" style={{ gap: 6 }}><i className="lgsw" style={{ background: 'var(--tealSoft)', border: '1.5px solid var(--teal)' }} />Lekcija</span>
-            <span className="row" style={{ gap: 6 }}><i className="lgsw" style={{ background: 'var(--surface)', border: '1.5px solid var(--line)' }} />Zadatak</span>
-            <span className="row" style={{ gap: 6 }}><i className="lgsw" style={{ background: 'var(--pink)', border: '2px dashed #EF476F' }} />Nova tačka</span>
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '48vh', overflow: 'auto' }}>
-          {tree.branches.map((br) => {
-            const nodes = br.nodes.filter((n) => n.id !== editingId);
-            const pick = (afterId) => setPlace({ treeId: tree.id, branchId: br.id, afterId });
-            const isHere = place.treeId === tree.id && place.branchId === br.id;
-            const Plus = ({ after, end, label }) =>
-              isHere && place.afterId === after ? (
-                <span className="tn new"><Icon name="plus" size={14} />{title}</span>
-              ) : (
-                <button type="button" className={`tplus${end ? ' end' : ''}`} onClick={() => pick(after)} aria-label={label} title={label}><Icon name="plus" size={16} />{end && <span>Na kraj</span>}</button>
-              );
-            return (
-              <div key={br.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '14px 16px', borderRadius: 16, background: 'var(--surface2)' }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 14.5 }}>{br.label}</b><span className="hint">{nodes.length} tačaka</span></div>
-                <div style={{ overflowX: 'auto' }}>
-                  <div className="trail">
-                    {nodes.length === 0 && tree.startId && (
-                      <>
-                        <span className="tn">Start</span>
-                        <Plus after={tree.startId} end label={`Prva tačka u grani ${br.label}`} />
-                      </>
-                    )}
-                    {nodes.map((n, i) => (
-                      <span key={n.id} style={{ display: 'contents' }}>
-                        <span className={`tn ${n.type === 'LESSON' ? 'L' : ''}`}>{n.title}</span>
-                        {n.type !== 'GOAL' && <Plus after={n.id} end={i === nodes.length - 1 || nodes[i + 1].type === 'GOAL'} label={`Dodaj posle „${n.title}”`} />}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
           <p style={{ fontSize: 14 }}><b>{placeMain}</b> · {placeSub}</p>
           <button className="btn pri" onClick={onClose} disabled={!place.afterId}><Icon name="check" /> Gotovo</button>
         </div>

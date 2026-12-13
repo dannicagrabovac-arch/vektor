@@ -12,6 +12,7 @@ import MentorOverview from './pages/MentorOverview.jsx';
 import MentorNode from './pages/MentorNode.jsx';
 import Feed from '@shared/components/Feed';
 import { MentorShell } from './shells.jsx';
+import MentorTree from './pages/MentorTree.jsx';
 import { APP_URL, homeFor } from './config.js';
 
 // Mesta na kojima živi panel:
@@ -66,6 +67,7 @@ export default function App() {
       ])}
 
       <Route path="/mentor" element={P(['MENTOR'], <MentorOverview />)} />
+      <Route path="/mentor/stablo" element={P(['MENTOR'], <MentorTree />)} />
       <Route path="/mentor/nova-tacka" element={P(['MENTOR'], <MentorNode />)} />
       <Route path="/mentor/tacka/:id" element={P(['MENTOR'], <MentorNode />)} />
       <Route path="/mentor/objave" element={P(['MENTOR'], <StaffPosts />)} />

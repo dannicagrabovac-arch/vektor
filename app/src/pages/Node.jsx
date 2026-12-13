@@ -118,7 +118,7 @@ function Task({ d, reload, toast }) {
     setBusy(true);
     try {
       await api.post(`/nodes/${node.id}/submit`, body());
-      toast('Predato! Mentor će pregledati rešenje.');
+      toast(pending ? 'Izmena je sačuvana. Rešenje i dalje čeka pregled.' : 'Predato! Rešenje čeka pregled mentora. Možeš da nastaviš dalje.');
       reload();
     } catch (e) {
       toast(e.message, 'err');
@@ -137,9 +137,10 @@ function Task({ d, reload, toast }) {
   };
 
   const attemptNo = d.submissions.length + 1;
-  const statusText = done ? 'Završeno' : pending ? 'Čeka pregled mentora' : d.draft ? `${attemptNo}. pokušaj · nacrt sačuvan` : `${attemptNo}. pokušaj`;
-  const statusCls = done ? 'chip green' : pending ? 'chip green' : 'chip';
-  const locked = done || pending;
+  const wrong = lastSub?.status === 'RETURNED' && !pending && !done;
+  const statusText = done ? 'Tačno' : pending ? 'Čeka se pregled' : wrong ? 'Netačno · pošalji ponovo' : d.draft ? `${attemptNo}. pokušaj · nacrt sačuvan` : `${attemptNo}. pokušaj`;
+  const statusCls = done ? 'chip green' : pending ? 'chip pink' : wrong ? 'chip red' : 'chip';
+  const locked = done; // dok se čeka pregled, rešenje može da se menja
   const lines = Math.max(18, code.split('\n').length);
 
   return (
@@ -150,7 +151,7 @@ function Task({ d, reload, toast }) {
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
             <span className="chip out"><Icon name="code" size={14} /> Zadatak</span>
             <span className="chip"><Icon name="clock" size={14} /> oko {node.minutes} min</span>
-            <span className="chip green">+{node.xp} XP</span>
+            <span className="chip green">+{d.xpNow ?? node.xp} XP{d.xpNow != null && d.xpNow < node.xp ? ` (od ${node.xp})` : ''}</span>
             {node.difficulty && <span className="chip pink">{node.difficulty}</span>}
           </div>
           <h1 style={{ fontSize: 32, fontWeight: 800 }}>{node.title}</h1>
@@ -172,6 +173,7 @@ function Task({ d, reload, toast }) {
               ))}
             </div>
           )}
+          {d.hints?.length > 0 && !done && <Hints d={d} reload={reload} toast={toast} />}
           {node.criteria.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h3 style={{ fontSize: 15, fontWeight: 800 }}>Mentor gleda</h3>
@@ -247,19 +249,26 @@ function Task({ d, reload, toast }) {
 
           {!done && (
             <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
-              <button className="btn" onClick={saveDraft} disabled={busy || pending}>Sačuvaj nacrt</button>
-              <button className="btn pri" onClick={submit} disabled={busy || pending}><Icon name="send" /> {lastSub ? 'Pošalji ponovo' : 'Predaj rešenje'}</button>
+              {!pending && <button className="btn" onClick={saveDraft} disabled={busy}>Sačuvaj nacrt</button>}
+              <button className="btn pri" onClick={submit} disabled={busy}><Icon name="send" /> {pending ? 'Sačuvaj izmene' : lastSub ? 'Pošalji ponovo' : 'Predaj rešenje'}</button>
             </div>
           )}
-          {(pending || done) && (
-            <div className="row" style={{ gap: 14, padding: '14px 16px', borderRadius: 16, background: 'var(--greenSoft)' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: 'var(--green)', color: '#fff', flex: 'none' }}><Icon name="check" size={20} /></span>
+          {(pending || done || wrong) && (
+            <div className="row" style={{ gap: 14, padding: '14px 16px', borderRadius: 16, background: wrong ? 'var(--redSoft)' : pending ? 'var(--pink)' : 'var(--greenSoft)', color: pending ? 'var(--pinkInk)' : undefined }}>
+              <span style={{ width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: wrong ? 'var(--red)' : pending ? '#F6C453' : 'var(--green)', color: pending ? '#4A3300' : '#fff', flex: 'none' }}><Icon name={wrong ? 'x' : pending ? 'clock' : 'check'} size={20} /></span>
               <div>
-                <div style={{ fontWeight: 800 }}>{done ? `Završeno! +${node.xp} XP.` : 'Predato!'}</div>
-                <div style={{ fontSize: 14 }}>{done ? 'Sledeća tačka je otključana na tvom stablu.' : `${node.mentor?.name?.split(' ')[0] || 'Mentor'} će pregledati rešenje. Dobićeš obaveštenje kada ostavi komentar.`}</div>
+                <div style={{ fontWeight: 800 }}>{done ? `Tačno! +${lastSub?.xp ?? node.xp} XP.` : wrong ? 'Mentor je ocenio rešenje kao netačno.' : 'Čeka se pregled mentora.'}</div>
+                <div style={{ fontSize: 14 }}>
+                  {done
+                    ? 'Poeni su ti dodati i tačka se računa kao završena.'
+                    : wrong
+                      ? 'Pročitaj smernice u komentarima, ispravi rešenje i pošalji ponovo. Možeš i da nastaviš dalje, ali poeni se ne broje dok rešenje nije tačno.'
+                      : 'Možeš da izmeniš rešenje dok se ne pregleda i da nastaviš sa sledećim tačkama. Poeni se računaju tek kad mentor oceni kao tačno.'}
+                </div>
               </div>
             </div>
           )}
+          {(pending || wrong) && d.node.nexts?.map((n) => <Link key={n.id} className="btn" to={`/tacka/${n.id}`}>Nastavi dalje: {n.title} <Icon name="arrowRight" /></Link>)}
           {done && <Link className="btn pri" to="/">Nazad na stablo <Icon name="arrowRight" /></Link>}
         </section>
       </div>
@@ -269,6 +278,35 @@ function Task({ d, reload, toast }) {
         <Ask d={d} reload={reload} toast={toast} />
       </div>
     </>
+  );
+}
+
+function Hints({ d, reload, toast }) {
+  const open = async (h) => {
+    if (!h.opened && h.cost > 0 && !window.confirm(`Otvaranje ovog hinta košta ${h.cost} XP. Otvoriti?`)) return;
+    try {
+      await api.post(`/nodes/${d.node.id}/hints/${h.index}`);
+      reload();
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <h3 style={{ fontSize: 15, fontWeight: 800 }}>Hintovi</h3>
+      {d.hints.map((h) => (
+        <div key={h.index} style={{ padding: '12px 14px', borderRadius: 14, background: 'var(--surface2)', fontSize: 14 }}>
+          {h.opened ? (
+            <><b>Hint {h.index + 1}:</b> {h.text}</>
+          ) : (
+            <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
+              <span>Hint {h.index + 1}{h.cost > 0 ? ` · košta ${h.cost} XP` : ' · besplatan'}</span>
+              <button className="btn sm teal" onClick={() => open(h)}>Otvori</button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -465,7 +503,7 @@ function Lesson({ d, reload, toast }) {
           {node.unlocks && (
             <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="eyebrow">Otključava</div>
-              <div className="row" style={{ fontWeight: 700, fontSize: 14 }}><Icon name={node.unlocks.type === 'LESSON' ? 'book' : 'code'} /> {node.unlocks.title}</div>
+              {node.nexts.map((n) => <div key={n.id} className="row" style={{ fontWeight: 700, fontSize: 14 }}><Icon name={n.type === 'LESSON' ? 'book' : 'code'} /> {n.title}</div>)}
               {node.required && <p className="hint">Lekcija je obavezna pre ove tačke na grani.</p>}
             </section>
           )}

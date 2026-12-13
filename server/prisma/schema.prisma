@@ -159,6 +159,7 @@ model Organization {
 
   users   User[]
   tree    Tree?
+  branches Branch[]
   nodes   Node[]
   posts   Post[]
   talents Talent[]
@@ -188,14 +189,17 @@ model Branch {
   parentId String?
   name     String
   position Int     @default(0)
+  orgId    String? // glavna grana fakulteta/firme u opštem stablu (i njene podgrane) pripada toj organizaciji
 
   tree     Tree     @relation(fields: [treeId], references: [id], onDelete: Cascade)
+  org      Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
   parent   Branch?  @relation("BranchChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children Branch[] @relation("BranchChildren")
   nodes    Node[]
   mentors  MentorBranch[]
 
   @@index([treeId])
+  @@index([orgId])
 }
 
 model MentorBranch {
@@ -264,6 +268,7 @@ model Progress {
   startedAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   completedAt DateTime?
+  hintsUsed   Int[]          @default([]) // indeksi hintova koje je učenik otvorio (smanjuju XP)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   node Node @relation(fields: [nodeId], references: [id], onDelete: Cascade)

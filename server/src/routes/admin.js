@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree } from '../util.js';
+import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree, ensureOrgBranch } from '../util.js';
 
 const router = Router();
 const isCompany = (t) => t === 'COMPANY';
@@ -61,21 +61,25 @@ router.post('/orgs', async (req, res) => {
   const d = parse(orgBody, req.body);
   if (await prisma.user.findUnique({ where: { email: d.email } })) throw httpError(409, 'Nalog sa ovim emailom već postoji.');
   const inv = inviteData();
-  const org = await prisma.organization.create({
-    data: {
-      name: d.name,
-      type: d.type,
-      city: d.city || null,
-      email: d.email,
-      website: d.website || null,
-      description: d.description || null,
-      allowPrivateTree: d.allowPrivateTree,
-      postsNeedApproval: d.postsNeedApproval,
-      users: { create: { email: d.email, firstName: d.name, lastName: '', role: 'ORG', status: 'INVITED', ...inv } },
-      tree: d.allowPrivateTree
-        ? { create: { name: isCompany(d.type) ? `${d.name} Akademija` : d.name, kind: 'PRIVATE', enabled: false, description: `Privatno stablo – ${d.name}` } }
-        : undefined,
-    },
+  const org = await prisma.$transaction(async (tx) => {
+    const o = await tx.organization.create({
+      data: {
+        name: d.name,
+        type: d.type,
+        city: d.city || null,
+        email: d.email,
+        website: d.website || null,
+        description: d.description || null,
+        allowPrivateTree: d.allowPrivateTree,
+        postsNeedApproval: d.postsNeedApproval,
+        users: { create: { email: d.email, firstName: d.name, lastName: '', role: 'ORG', status: 'INVITED', ...inv } },
+      },
+    });
+    if (d.allowPrivateTree) {
+      await createTree({ orgId: o.id, name: isCompany(d.type) ? `${o.name} Akademija` : o.name, kind: 'PRIVATE', enabled: false, description: `Privatno stablo – ${o.name}` }, tx);
+    }
+    await ensureOrgBranch(o, tx); // glavna grana organizacije u opštem stablu
+    return o;
   });
   const link = inviteUrl(inv.inviteToken);
   console.log(`[pozivnica] ${d.email}: ${link}`);
@@ -102,6 +106,8 @@ router.put('/orgs/:id', async (req, res) => {
       },
     });
     if (d.email !== org.email) await tx.user.updateMany({ where: { orgId: org.id, role: 'ORG' }, data: { email: d.email } });
+    const main = await ensureOrgBranch(o, tx);
+    if (main.name !== d.name) await tx.branch.update({ where: { id: main.id }, data: { name: d.name } });
     await tx.user.updateMany({ where: { orgId: org.id, role: 'ORG' }, data: { firstName: d.name } });
     if (!d.allowPrivateTree && org.tree) await tx.tree.update({ where: { id: org.tree.id }, data: { enabled: false } });
     if (d.allowPrivateTree && !org.tree) {
@@ -115,7 +121,11 @@ router.put('/orgs/:id', async (req, res) => {
 router.delete('/orgs/:id', async (req, res) => {
   const org = await prisma.organization.findUnique({ where: { id: req.params.id } });
   if (!org) throw httpError(404, 'Organizacija ne postoji.');
-  await prisma.$transaction([prisma.user.deleteMany({ where: { orgId: org.id } }), prisma.organization.delete({ where: { id: org.id } })]);
+  await prisma.$transaction([
+    prisma.node.deleteMany({ where: { orgId: org.id } }), // tačke organizacije nestaju sa stabala
+    prisma.user.deleteMany({ where: { orgId: org.id } }),
+    prisma.organization.delete({ where: { id: org.id } }), // grane organizacije se brišu kaskadno
+  ]);
   res.json({ ok: true });
 });
 

@@ -48,8 +48,11 @@ export function publicUser(u, extra = {}) {
 }
 
 // ===== Statusi čvorova na stablu za jednog učenika =====
-// done  – završeno; cur – u toku; open – mogući sledeći korak; lock – zaključano (ne prikazuje se)
-export function computeStatuses(nodes, progress) {
+// done  – završeno (zadatak: mentor ga je prihvatio); wait – poslato, čeka se pregled; wrong – netačno, treba popraviti
+// cur – u toku; open – mogući sledeći korak; lock – zaključano (ne prikazuje se)
+// Posle predaje zadatka učenik ide dalje (wait/wrong otključavaju sledeće tačke), ali poene dobija tek kad mentor prihvati.
+// subs: Map nodeId -> status poslednjeg poslatog rešenja ('PENDING' | 'RETURNED' | 'APPROVED')
+export function computeStatuses(nodes, progress, subs = new Map()) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const prog = new Map(progress.map((p) => [p.nodeId, p]));
   const status = new Map();
@@ -58,7 +61,7 @@ export function computeStatuses(nodes, progress) {
   let curId = null;
   let curTime = 0;
   for (const p of progress) {
-    if (p.status === 'IN_PROGRESS' && byId.has(p.nodeId)) {
+    if (p.status === 'IN_PROGRESS' && byId.has(p.nodeId) && !subs.has(p.nodeId)) {
       const t = new Date(p.updatedAt).getTime();
       if (t >= curTime) {
         curTime = t;
@@ -67,17 +70,21 @@ export function computeStatuses(nodes, progress) {
     }
   }
 
+  const passable = (s) => s === 'done' || s === 'wait' || s === 'wrong';
   const resolve = (n, guard = 0) => {
     if (status.has(n.id)) return status.get(n.id);
     if (guard > 200) return 'lock';
     let s;
     const p = prog.get(n.id);
+    const sub = subs.get(n.id);
     if (n.type === 'START') s = 'done';
     else if (n.type !== 'GOAL' && p?.status === 'DONE') s = 'done';
+    else if (n.type === 'TASK' && sub === 'PENDING') s = 'wait';
+    else if (n.type === 'TASK' && sub === 'RETURNED') s = 'wrong';
     else {
       const parent = n.parentId ? byId.get(n.parentId) : null;
       const ps = parent ? resolve(parent, guard + 1) : 'done';
-      const parentOk = ps === 'done' || (parent && parent.required === false && (ps === 'open' || ps === 'cur'));
+      const parentOk = passable(ps) || (parent && parent.required === false && (ps === 'open' || ps === 'cur'));
       if (n.id === curId && n.type !== 'GOAL') s = 'cur';
       else s = parentOk ? 'open' : 'lock';
     }
@@ -86,6 +93,27 @@ export function computeStatuses(nodes, progress) {
   };
   nodes.forEach((n) => resolve(n));
   return { status, curId };
+}
+
+// Poslednje poslato (ne i nacrt) rešenje po tački, za jednog učenika.
+export async function latestSubmissionStatuses(userId, nodeIds, client = prisma) {
+  const rows = await client.submission.findMany({
+    where: { userId, nodeId: { in: nodeIds }, status: { not: 'DRAFT' } },
+    select: { nodeId: true, status: true, attempt: true },
+    orderBy: { attempt: 'asc' },
+  });
+  const m = new Map();
+  rows.forEach((r) => m.set(r.nodeId, r.status));
+  return m;
+}
+
+// ===== Hintovi: svaki otvoreni hint smanjuje XP (najviše do 70% nagrade) =====
+export const hintsOf = (node) => (Array.isArray(node.config?.hints) ? node.config.hints : []);
+export function xpAfterHints(node, used = []) {
+  const hints = hintsOf(node);
+  const spent = [...new Set(used)].reduce((sum, i) => sum + (hints[i]?.cost || 0), 0);
+  const floor = Math.ceil(node.xp * 0.3);
+  return Math.max(Math.min(floor, node.xp), node.xp - spent);
 }
 
 // ===== Pozicija nove tačke na mapi (0..1000 x 0..700) =====
@@ -103,8 +131,8 @@ export function placeNewNode(allNodes, after, next) {
     const len = Math.hypot(dx, dy) || 1;
     dx /= len;
     dy /= len;
-    x = after.x + dx * 110;
-    y = after.y + dy * 110;
+    x = after.x + dx * 190;
+    y = after.y + dy * 190;
   } else {
     x = 500;
     y = 350;
@@ -113,12 +141,33 @@ export function placeNewNode(allNodes, after, next) {
   y = clamp(y, 50, 650);
   // izbegni preklapanje sa postojećim tačkama
   for (let i = 0; i < 12; i++) {
-    const hit = allNodes.find((n) => Math.hypot(n.x - x, n.y - y) < 60);
+    const hit = allNodes.find((n) => Math.hypot(n.x - x, n.y - y) < 120);
     if (!hit) break;
     const ang = (i % 2 === 0 ? 1 : -1) * (Math.PI / 3) * (1 + Math.floor(i / 2) * 0.5);
     const base = after ? Math.atan2(y - after.y, x - after.x) : 0;
-    x = clamp((after ? after.x : 500) + Math.cos(base + ang) * (110 + i * 6), 50, 950);
-    y = clamp((after ? after.y : 350) + Math.sin(base + ang) * (110 + i * 6), 50, 650);
+    x = clamp((after ? after.x : 500) + Math.cos(base + ang) * (190 + i * 14), 50, 950);
+    y = clamp((after ? after.y : 350) + Math.sin(base + ang) * (190 + i * 14), 50, 650);
+  }
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+// Nova grana odavde: nova tačka postaje još jedno dete tačke "after", pod drugim uglom od postojećih.
+export function placeBranchNode(allNodes, after) {
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const kids = allNodes.filter((n) => n.parentId === after.id);
+  const parent = allNodes.find((n) => n.id === after.parentId);
+  const base = parent ? Math.atan2(after.y - parent.y, after.x - parent.x) : Math.atan2(after.y - 350, after.x - 500);
+  const k = kids.length;
+  const step = (Math.PI / 180) * 38;
+  const off = after.type === 'START' ? k * 2.4 : (k % 2 === 0 ? 1 : -1) * Math.ceil((k + 1) / 2) * step * 0.9;
+  let x;
+  let y;
+  for (let i = 0; i < 14; i++) {
+    const ang = base + off + (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * 0.35;
+    const dist = 230 + i * 18;
+    x = clamp(after.x + Math.cos(ang) * dist, 50, 950);
+    y = clamp(after.y + Math.sin(ang) * dist, 50, 650);
+    if (!allNodes.some((n) => Math.hypot(n.x - x, n.y - y) < 130)) break;
   }
   return { x: Math.round(x), y: Math.round(y) };
 }
@@ -163,6 +212,15 @@ export async function getGeneralTree(client = prisma) {
     });
   }
   return creatingGeneral;
+}
+
+// Svaki fakultet/firma ima svoju glavnu granu u opštem stablu (pravi se automatski). Dalje je grana sama organizacija.
+export async function ensureOrgBranch(org, client = prisma) {
+  const existing = await client.branch.findFirst({ where: { orgId: org.id, parentId: null } });
+  if (existing) return existing;
+  const general = await getGeneralTree(client);
+  const count = await client.branch.count({ where: { treeId: general.id, parentId: null } });
+  return client.branch.create({ data: { treeId: general.id, name: org.name, orgId: org.id, position: count } });
 }
 
 // Link za postavljanje lozinke (nema slanja mejlova – link se vraća adminu/firmi i ispisuje u konzoli).

@@ -12,7 +12,7 @@ import { fmtNum, timeAgo, avClass } from '@shared/lib/utils';
 import { useSummary } from '../StudentLayout.jsx';
 
 const TAG = { S: 'Start', L: 'Lekcija', Z: 'Zadatak', G: 'Cilj' };
-const ST_LABEL = { done: 'Završeno', cur: 'U toku', open: 'Možeš da kreneš' };
+const ST_LABEL = { done: 'Tačno', cur: 'U toku', open: 'Možeš da kreneš', wait: 'Čeka se pregled', wrong: 'Netačno' };
 
 export default function TreePage() {
   const nav = useNavigate();
@@ -75,7 +75,7 @@ export default function TreePage() {
   const data = useMemo(() => {
     if (!map) return null;
     const all = Object.fromEntries(map.nodes.map((n) => [n.id, n]));
-    const walked = (n) => n.s === 'done' || n.s === 'cur';
+    const walked = (n) => ['done', 'cur', 'wait', 'wrong'].includes(n.s);
     const depth = (n) => (!n.p || !all[n.p] ? 0 : 1 + depth(all[n.p]));
     let deep = null;
     map.nodes.filter(walked).forEach((n) => {
@@ -177,6 +177,8 @@ export default function TreePage() {
   const tree = trees?.joined.find((t) => t.id === activeId);
   const cta = (n) => {
     if (n.t === 'L') return n.s === 'done' ? 'Ponovi lekciju' : 'Otvori lekciju';
+    if (n.s === 'wait') return 'Pogledaj / izmeni rešenje';
+    if (n.s === 'wrong') return 'Pročitaj smernice i pošalji ponovo';
     return n.s === 'done' ? 'Pogledaj rešenje' : 'Otvori radno okruženje';
   };
 
@@ -191,7 +193,7 @@ export default function TreePage() {
             {data.edges.map((e, i) => <path key={i} d={e.d} className={e.cls} vectorEffect="non-scaling-stroke" />)}
           </svg>
           {map.nodes.map((n) => {
-            const ic = n.t === 'S' ? 'S' : n.s === 'done' ? 'done' : n.t;
+            const ic = n.t === 'S' ? 'S' : n.s === 'done' ? 'done' : n.s === 'wait' ? 'wait' : n.s === 'wrong' ? 'wrong' : n.t;
             const hit = n.id === hitId;
             return (
               <span key={n.id} style={{ display: 'contents' }}>
@@ -199,13 +201,15 @@ export default function TreePage() {
                   className={`nd ${n.t} ${n.s}${n.id === shownSel ? ' sel' : ''}${hit ? ' hit' : ''}`}
                   style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }}
                   onClick={() => pick(n)}
-                  aria-label={`${n.t === 'L' ? 'Lekcija: ' : n.t === 'Z' ? 'Zadatak: ' : ''}${n.title}, ${{ done: 'završeno', cur: 'trenutno', open: 'mogući sledeći korak' }[n.s]}`}
+                  aria-label={`${n.t === 'L' ? 'Lekcija: ' : n.t === 'Z' ? 'Zadatak: ' : ''}${n.title}, ${{ done: 'tačno', cur: 'trenutno', open: 'mogući sledeći korak', wait: 'čeka pregled', wrong: 'netačno' }[n.s]}`}
                 >
                   {ic === 'S' && <Icon name="flag" size={22} />}
                   {ic === 'L' && <Icon name="book" size={22} />}
                   {ic === 'Z' && <Icon name="code" size={22} />}
                   {ic === 'G' && <Icon name="target" size={22} />}
                   {ic === 'done' && <Icon name="check" size={22} />}
+                  {ic === 'wait' && <Icon name="clock" size={22} />}
+                  {ic === 'wrong' && <Icon name="x" size={22} />}
                 </button>
                 <span className={`ndl${n.s === 'open' ? ' maybe' : ''}${n.t === 'S' ? ' st' : ''}`} style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }} aria-hidden="true">{n.title}</span>
               </span>
@@ -332,7 +336,7 @@ export default function TreePage() {
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               <span className={`chip ${sel.t === 'L' ? 'teal' : sel.t === 'Z' ? 'out' : ''}`}>{TAG[sel.t]}</span>
-              {sel.t !== 'G' && <span className={`chip ${sel.s === 'done' ? 'green' : sel.s === 'cur' ? 'pink' : 'teal'}`}>{ST_LABEL[sel.s]}</span>}
+              {sel.t !== 'G' && <span className={`chip ${sel.s === 'done' ? 'green' : sel.s === 'cur' ? 'pink' : sel.s === 'wrong' ? 'red' : 'teal'}`}>{ST_LABEL[sel.s]}</span>}
             </div>
             <button className="ib sm" onClick={() => setSelId(null)} aria-label="Zatvori"><Icon name="x" /></button>
           </div>

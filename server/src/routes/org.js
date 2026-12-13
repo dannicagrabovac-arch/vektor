@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree } from '../util.js';
+import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree, ensureOrgBranch } from '../util.js';
 
 const router = Router();
 
@@ -11,9 +11,23 @@ const splitName = (n) => {
 };
 
 // "Tehnologija · Programiranje" za podgrane, "Embedded" za delove privatnog stabla
-async function branchLabels(treeIds) {
-  const bs = await prisma.branch.findMany({ where: { treeId: { in: treeIds } }, include: { parent: true }, orderBy: [{ position: 'asc' }] });
-  return bs.map((b) => ({ id: b.id, treeId: b.treeId, label: b.parent ? `${b.parent.name} · ${b.name}` : b.name, hasChildren: bs.some((x) => x.parentId === b.id) }));
+// Grane koje organizacija sme da koristi: njena glavna grana (i podgrane) u opštem stablu + delovi privatnog stabla.
+async function ownBranches(orgId, treeId) {
+  const bs = await prisma.branch.findMany({
+    where: { OR: [{ orgId }, ...(treeId ? [{ treeId }] : [])] },
+    include: { parent: true, _count: { select: { nodes: true } } },
+    orderBy: [{ position: 'asc' }, { name: 'asc' }],
+  });
+  return bs.map((b) => ({
+    id: b.id,
+    treeId: b.treeId,
+    parentId: b.parentId,
+    name: b.name,
+    main: !!b.orgId && !b.parentId,
+    label: b.parent ? `${b.parent.name} · ${b.name}` : b.name,
+    nodes: b._count.nodes,
+    inGeneral: !!b.orgId,
+  }));
 }
 
 async function loadTree(orgId) {
@@ -102,7 +116,8 @@ router.get('/overview', async (req, res) => {
     });
   }
 
-  const opts = await branchLabels([general.id, ...(tree ? [tree.id] : [])]);
+  await ensureOrgBranch(org);
+  const opts = await ownBranches(orgId, tree?.id);
   res.json({
     org: { id: org.id, name: org.name, type: org.type, city: org.city, website: org.website, description: org.description, allowPrivateTree: org.allowPrivateTree },
     stats: { mentors: mentors.length, nodes: generalNodes + privateNodes, generalNodes, privateNodes, students, talents: talents.length },
@@ -116,8 +131,8 @@ router.get('/overview', async (req, res) => {
       nodes: m._count.nodesAuthored,
     })),
     tree,
-    generalBranchNames: opts.filter((o) => o.treeId === general.id && !o.hasChildren).map((o) => o.label),
-    branchOptions: opts.filter((o) => !o.hasChildren),
+    orgBranches: opts.filter((o) => o.inGeneral),
+    branchOptions: opts,
     talents: talentRows,
   });
 });
@@ -129,8 +144,16 @@ const mentorBody = z.object({
   branchIds: z.array(z.string()).max(30).default([]),
 });
 
+async function checkBranchIds(req, ids) {
+  if (!ids.length) return;
+  const tree = await prisma.tree.findUnique({ where: { orgId: req.user.orgId } });
+  const ok = await prisma.branch.count({ where: { id: { in: ids }, OR: [{ orgId: req.user.orgId }, ...(tree ? [{ treeId: tree.id }] : [])] } });
+  if (ok !== new Set(ids).size) throw httpError(400, 'Mentor može da radi samo na granama tvoje organizacije.');
+}
+
 router.post('/mentors', async (req, res) => {
   const d = parse(mentorBody, req.body);
+  await checkBranchIds(req, d.branchIds);
   if (await prisma.user.findUnique({ where: { email: d.email } })) throw httpError(409, 'Nalog sa ovim emailom već postoji.');
   const inv = inviteData();
   const m = await prisma.user.create({
@@ -216,6 +239,33 @@ router.post('/tree/branches', async (req, res) => {
   const count = await prisma.branch.count({ where: { treeId: t.id } });
   const b = await prisma.branch.create({ data: { treeId: t.id, name: d.name, position: count } });
   res.status(201).json({ branch: { id: b.id, name: b.name, nodes: 0 } });
+});
+
+// ===== Grane organizacije u opštem stablu (pod glavnom granom koja se pravi automatski) =====
+router.post('/branches', async (req, res) => {
+  const d = parse(z.object({ name: z.string().trim().min(2, 'Naziv je prekratak.').max(60) }), req.body);
+  const org = await prisma.organization.findUnique({ where: { id: req.user.orgId } });
+  const main = await ensureOrgBranch(org);
+  const count = await prisma.branch.count({ where: { parentId: main.id } });
+  if (await prisma.branch.findFirst({ where: { parentId: main.id, name: { equals: d.name, mode: 'insensitive' } } })) throw httpError(409, 'Grana sa tim imenom već postoji.');
+  const b = await prisma.branch.create({ data: { treeId: main.treeId, parentId: main.id, orgId: org.id, name: d.name, position: count } });
+  res.status(201).json({ branch: { id: b.id, name: b.name, nodes: 0 } });
+});
+
+router.put('/branches/:id', async (req, res) => {
+  const d = parse(z.object({ name: z.string().trim().min(2, 'Naziv je prekratak.').max(60) }), req.body);
+  const b = await prisma.branch.findFirst({ where: { id: req.params.id, orgId: req.user.orgId, parentId: { not: null } } });
+  if (!b) throw httpError(404, 'Grana ne postoji.');
+  await prisma.branch.update({ where: { id: b.id }, data: { name: d.name } });
+  res.json({ ok: true });
+});
+
+router.delete('/branches/:id', async (req, res) => {
+  const b = await prisma.branch.findFirst({ where: { id: req.params.id, orgId: req.user.orgId, parentId: { not: null } }, include: { _count: { select: { nodes: true } } } });
+  if (!b) throw httpError(404, 'Grana ne postoji (glavna grana se ne briše).');
+  if (b._count.nodes > 0) throw httpError(400, 'Grana ima tačke. Prvo ih ukloni.');
+  await prisma.branch.delete({ where: { id: b.id } });
+  res.json({ ok: true });
 });
 
 router.delete('/tree/branches/:id', async (req, res) => {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { httpError, parse, placeNewNode, awardXp, getGeneralTree } from '../util.js';
+import { httpError, parse, placeNewNode, placeBranchNode, awardXp, getGeneralTree, ensureOrgBranch, xpAfterHints } from '../util.js';
 
 const router = Router();
 
@@ -139,11 +139,13 @@ router.post('/submissions/:id/review', async (req, res) => {
   if (sub.status !== 'PENDING') throw httpError(409, 'Ovo rešenje je već pregledano.');
   if (d.action === 'return' && !d.comment) throw httpError(400, 'Napiši komentar da učenik zna šta da popravi.');
 
+  const prog0 = await prisma.progress.findUnique({ where: { userId_nodeId: { userId: sub.userId, nodeId: sub.nodeId } } });
+  const award = xpAfterHints(sub.node, prog0?.hintsUsed || []); // otvoreni hintovi smanjuju XP
   await prisma.$transaction(async (tx) => {
     const approve = d.action === 'approve';
     await tx.submission.update({
       where: { id: sub.id },
-      data: { status: approve ? 'APPROVED' : 'RETURNED', reviewerId: req.user.id, reviewedAt: new Date(), xpAwarded: approve ? sub.node.xp : 0 },
+      data: { status: approve ? 'APPROVED' : 'RETURNED', reviewerId: req.user.id, reviewedAt: new Date(), xpAwarded: approve ? award : 0 },
     });
     if (d.comment) await tx.comment.create({ data: { submissionId: sub.id, authorId: req.user.id, body: d.comment } });
     if (approve) {
@@ -151,15 +153,15 @@ router.post('/submissions/:id/review', async (req, res) => {
       const fresh = !prev || prev.status !== 'DONE';
       await tx.progress.upsert({
         where: { userId_nodeId: { userId: sub.userId, nodeId: sub.nodeId } },
-        create: { userId: sub.userId, nodeId: sub.nodeId, status: 'DONE', xpAwarded: sub.node.xp, completedAt: new Date() },
-        update: { status: 'DONE', completedAt: new Date(), xpAwarded: sub.node.xp },
+        create: { userId: sub.userId, nodeId: sub.nodeId, status: 'DONE', xpAwarded: award, completedAt: new Date() },
+        update: { status: 'DONE', completedAt: new Date(), xpAwarded: award },
       });
-      if (fresh) await awardXp(tx, sub.userId, sub.node.xp);
+      if (fresh) await awardXp(tx, sub.userId, award);
     }
     await tx.notification.create({
       data: {
         userId: sub.userId,
-        text: approve ? `${fullName(req.user)} je odobrio/la tvoje rešenje: ${sub.node.title} (+${sub.node.xp} XP).` : `${fullName(req.user)} je vratio/la „${sub.node.title}” na doradu.`,
+        text: approve ? `${fullName(req.user)} je ocenio/la kao tačno tvoje rešenje: ${sub.node.title} (+${award} XP).` : `${fullName(req.user)} je ocenio/la kao netačno „${sub.node.title}”. Pročitaj smernice i pošalji ponovo.`,
         href: `/tacka/${sub.nodeId}`,
       },
     });
@@ -210,6 +212,7 @@ router.post('/students/:id/message', async (req, res) => {
 // ===== Stabla za izbor mesta nove tačke =====
 router.get('/trees', async (req, res) => {
   await getGeneralTree();
+  if (req.user.orgId) await ensureOrgBranch(await prisma.organization.findUnique({ where: { id: req.user.orgId } }));
   const trees = await prisma.tree.findMany({
     where: { OR: [{ kind: 'GENERAL' }, { orgId: req.user.orgId }] },
     include: { branches: { include: { parent: true }, orderBy: { position: 'asc' } }, nodes: { orderBy: { createdAt: 'asc' } } },
@@ -226,7 +229,8 @@ router.get('/trees', async (req, res) => {
       }
       return d;
     };
-    const leafBranches = t.branches.filter((b) => !t.branches.some((x) => x.parentId === b.id));
+    // mentor bira samo među granama svoje ustanove (u opštem stablu: glavna grana organizacije i njene podgrane)
+    const leafBranches = t.kind === 'GENERAL' ? t.branches.filter((b) => b.orgId === req.user.orgId) : t.branches;
     return {
       id: t.id,
       name: t.name,
@@ -259,9 +263,11 @@ const nodeBody = z.object({
   minutes: z.coerce.number().int().min(0).max(600).default(15),
   difficulty: z.enum(['Lako', 'Srednje', 'Teško']).nullish(),
   required: z.boolean().default(true),
+  beforeId: z.string().nullish(), // ako je zadato: tačka se ubacuje na vezu afterId → beforeId; inače je novo dete tačke afterId
   status: z.enum(['DRAFT', 'PUBLISHED']).default('PUBLISHED'),
   config: z
     .object({
+      hints: z.array(z.object({ text: z.string().trim().min(1).max(600), cost: z.coerce.number().int().min(0).max(500).default(0) })).max(6).optional(),
       kinds: z.array(z.enum(['CODE', 'TEXT', 'FILE'])).optional(),
       criteria: z.array(z.string().max(200)).max(12).optional(),
       sample: z.object({ input: z.string().max(2000), output: z.string().max(2000) }).partial().optional(),
@@ -277,6 +283,7 @@ async function validatePlacement(req, d, ignoreId) {
   if (!tree || (tree.kind === 'PRIVATE' && tree.orgId !== req.user.orgId)) throw httpError(403, 'Ne možeš da dodaješ tačke na ovo stablo.');
   const branch = await prisma.branch.findFirst({ where: { id: d.branchId, treeId: tree.id } });
   if (!branch) throw httpError(400, 'Grana ne pripada izabranom stablu.');
+  if (tree.kind === 'GENERAL' && branch.orgId !== req.user.orgId) throw httpError(403, 'Možeš da dodaješ tačke samo na granama svoje ustanove.');
   const after = await prisma.node.findFirst({ where: { id: d.afterId, treeId: tree.id } });
   if (!after || after.type === 'GOAL') throw httpError(400, 'Izaberi tačku posle koje se nastavlja.');
   if (ignoreId && after.id === ignoreId) throw httpError(400, 'Tačka ne može da se nastavlja sama na sebe.');
@@ -285,9 +292,14 @@ async function validatePlacement(req, d, ignoreId) {
 
 async function insertNode(tx, d, req, { tree, branch, after }, existingId) {
   const all = await tx.node.findMany({ where: { treeId: tree.id, id: { not: existingId || undefined } } });
-  const followers = all.filter((n) => n.parentId === after.id && n.branchId === branch.id).sort((a, b) => a.createdAt - b.createdAt);
-  const next = followers[0] || null;
-  const pos = placeNewNode(all, after, next);
+  // Bez beforeId: nova tačka je NOVO dete tačke "after", postojeća deca ostaju (tačka može da ima više sledećih).
+  // Sa beforeId: ubacuje se na vezu after → before, pa before postaje dete nove tačke.
+  const before = d.beforeId ? all.find((n) => n.id === d.beforeId) : null;
+  if (d.beforeId && (!before || before.parentId !== after.id)) throw httpError(400, 'Te dve tačke nisu povezane.');
+  if (before && before.orgId !== req.user.orgId) throw httpError(403, 'Ne možeš da ubaciš tačku ispred tačke druge ustanove.');
+  const followers = before ? [before] : [];
+  const hasKids = all.some((n) => n.parentId === after.id);
+  const pos = before ? placeNewNode(all, after, before) : hasKids ? placeBranchNode(all, after) : placeNewNode(all, after, null);
   const data = {
     treeId: tree.id,
     branchId: branch.id,
@@ -333,7 +345,7 @@ router.put('/nodes/:id', async (req, res) => {
   const cur = await prisma.node.findFirst({ where: { id: req.params.id, authorId: req.user.id } });
   if (!cur) throw httpError(404, 'Tačka ne postoji ili nije tvoja.');
   const place = await validatePlacement(req, d, cur.id);
-  const moved = cur.parentId !== d.afterId || cur.branchId !== d.branchId || cur.treeId !== d.treeId;
+  const moved = cur.parentId !== d.afterId || cur.branchId !== d.branchId || cur.treeId !== d.treeId || !!d.beforeId;
   if (!moved) {
     await prisma.node.update({
       where: { id: cur.id },
@@ -349,11 +361,73 @@ router.put('/nodes/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/nodes/:id', async (req, res) => {
-  const cur = await prisma.node.findFirst({ where: { id: req.params.id, authorId: req.user.id } });
-  if (!cur) throw httpError(404, 'Tačka ne postoji ili nije tvoja.');
-  await prisma.$transaction([prisma.node.updateMany({ where: { parentId: cur.id }, data: { parentId: cur.parentId } }), prisma.node.delete({ where: { id: cur.id } })]);
+// Brisanje: tačka sa najviše jednim detetom — okolne se spajaju. Tačka koja se račva na više — briše se sve što iz nje izlazi (traži potvrdu: ?cascade=1).
+function descendantsOf(all, id) {
+  const out = [];
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const n of all) if (n.parentId === cur) { out.push(n); stack.push(n.id); }
+  }
+  return out;
+}
+
+// Ručno pomeranje tačke na mapi (samo tačke tvoje ustanove)
+router.put('/nodes/:id/position', async (req, res) => {
+  const d = parse(z.object({ x: z.coerce.number().min(20).max(980), y: z.coerce.number().min(20).max(680) }), req.body);
+  const cur = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!cur || cur.type === 'START' || cur.orgId !== req.user.orgId) throw httpError(404, 'Tačka ne postoji ili nije vaše ustanove.');
+  await prisma.node.update({ where: { id: cur.id }, data: { x: Math.round(d.x), y: Math.round(d.y) } });
   res.json({ ok: true });
+});
+
+router.delete('/nodes/:id', async (req, res) => {
+  const cur = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!cur || cur.type === 'START' || cur.orgId !== req.user.orgId) throw httpError(404, 'Tačka ne postoji ili nije vaše ustanove.');
+  const all = await prisma.node.findMany({ where: { treeId: cur.treeId }, select: { id: true, parentId: true, orgId: true, title: true } });
+  const kids = all.filter((n) => n.parentId === cur.id);
+  if (kids.length <= 1) {
+    await prisma.$transaction([
+      prisma.node.updateMany({ where: { parentId: cur.id }, data: { parentId: cur.parentId } }),
+      prisma.node.delete({ where: { id: cur.id } }),
+    ]);
+    return res.json({ ok: true, deleted: 1 });
+  }
+  const sub = descendantsOf(all, cur.id);
+  if (sub.some((n) => n.orgId !== req.user.orgId)) throw httpError(403, 'Ispod ove tačke su tačke druge ustanove, pa se ne može obrisati cela grana.');
+  if (req.query.cascade !== '1') {
+    return res.status(409).json({ error: 'Tačka se račva na više tačaka. Potvrdi brisanje cele grane.', needsCascade: true, count: sub.length });
+  }
+  await prisma.node.deleteMany({ where: { id: { in: [cur.id, ...sub.map((n) => n.id)] } } });
+  res.json({ ok: true, deleted: sub.length + 1 });
+});
+
+// ===== Mapa stabla za mentora (ista kao kod učenika, ali sa svim tačkama) =====
+router.get('/trees/:id/map', async (req, res) => {
+  const tree = await prisma.tree.findUnique({ where: { id: req.params.id } });
+  if (!tree || (tree.kind === 'PRIVATE' && tree.orgId !== req.user.orgId)) throw httpError(404, 'Stablo ne postoji.');
+  const [nodes, branches] = await Promise.all([
+    prisma.node.findMany({ where: { treeId: tree.id }, include: { branch: { include: { parent: true } }, org: true } }),
+    prisma.branch.findMany({ where: { treeId: tree.id, ...(tree.kind === 'GENERAL' ? { orgId: req.user.orgId } : {}) }, include: { parent: true }, orderBy: { position: 'asc' } }),
+  ]);
+  res.json({
+    tree: { id: tree.id, name: tree.name, kind: tree.kind },
+    branches: branches.map((b) => ({ id: b.id, label: branchLabel(b) })),
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      t: { START: 'S', LESSON: 'L', TASK: 'Z', GOAL: 'G' }[n.type],
+      x: n.x,
+      y: n.y,
+      p: n.parentId,
+      title: n.title,
+      draft: n.status !== 'PUBLISHED',
+      branchId: n.branchId,
+      br: n.branch ? branchLabel(n.branch) : '',
+      org: n.org?.name || '',
+      own: n.orgId === req.user.orgId,
+      mine: n.authorId === req.user.id,
+    })),
+  });
 });
 
 async function notifyFollowers(node, after, author) {

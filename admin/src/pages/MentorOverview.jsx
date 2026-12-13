@@ -102,8 +102,8 @@ export default function MentorOverview() {
               )}
               <div className="fld"><label className="lbl" htmlFor="kom">Komentar za {sel.student.split(' ')[0]}</label><textarea className="inp" id="kom" style={{ minHeight: 80 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Šta je dobro, šta da popravi…" /></div>
               <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <button className="btn" disabled={busy} onClick={() => review('return')}>Vrati na doradu</button>
-                <button className="btn pri" disabled={busy} onClick={() => review('approve')}><Icon name="check" /> Odobri · +{sel.xp} XP</button>
+                <button className="btn" disabled={busy} onClick={() => review('return')}>Netačno · pošalji smernice</button>
+                <button className="btn pri" disabled={busy} onClick={() => review('approve')}><Icon name="check" /> Tačno · +{sel.xp} XP</button>
               </div>
             </div>
           )}

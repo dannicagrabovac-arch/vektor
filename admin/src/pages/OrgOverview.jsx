@@ -20,6 +20,7 @@ export default function OrgOverview() {
   const [edit, setEdit] = useState(null);
   const [f, setF] = useState({ name: '', email: '', branchId: '' });
   const [newPart, setNewPart] = useState('');
+  const [newGen, setNewGen] = useState('');
   useHashScroll(!!d);
 
   const load = useCallback(() => api.get('/org/overview').then(setD).catch((e) => toast(e.message, 'err')), [toast]);
@@ -120,8 +121,20 @@ export default function OrgOverview() {
             <span className="rd" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <b>Opšte stablo</b>
-              <span className="muted" style={{ fontSize: 14 }}>Tačke se pojavljuju na granama koje vide svi učenici. Najveći doseg.</span>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="chip">{stats.generalNodes} tačaka</span>{d.generalBranchNames.length > 0 && <span className="chip">{d.generalBranchNames.slice(0, 3).map((x) => x.split(' · ').pop()).join(', ')}</span>}</div>
+              <span className="muted" style={{ fontSize: 14 }}>Vaša glavna grana „{d.orgBranches.find((b) => b.main)?.name || org.name}” se pravi automatski. Dalje je granate sami, a mentori biraju grane unutar nje.</span>
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <span className="chip">{stats.generalNodes} tačaka</span>
+                {d.orgBranches.filter((b) => !b.main).map((b) => (
+                  <span key={b.id} className="chip" style={{ background: 'var(--surface)' }}>
+                    {b.name} · {b.nodes}
+                    <button aria-label={`Ukloni ${b.name}`} onClick={() => run(() => api.del(`/org/branches/${b.id}`), 'Grana je uklonjena.')} style={{ border: 0, background: 'none', padding: 0, color: 'var(--mute)', display: 'grid' }}><Icon name="x" size={13} /></button>
+                  </span>
+                ))}
+              </div>
+              <form className="row" style={{ gap: 6 }} onSubmit={async (e) => { e.preventDefault(); if (newGen.trim().length > 1) { await run(() => api.post('/org/branches', { name: newGen.trim() }), 'Grana je dodata.'); setNewGen(''); } }}>
+                <input className="inp" style={{ minHeight: 36, width: 170, fontSize: 13 }} placeholder="Nova grana (npr. Embedded)" aria-label="Naziv nove grane" value={newGen} onChange={(e) => setNewGen(e.target.value)} />
+                <button className="btn sm"><Icon name="plus" size={14} /> Dodaj granu</button>
+              </form>
             </div>
           </div>
           <div className={`radio${tree?.enabled ? ' on' : ''}`} style={{ flex: '1 1 420px', flexDirection: 'column', gap: 14 }}>
