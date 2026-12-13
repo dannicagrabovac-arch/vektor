@@ -1,4 +1,5 @@
-import { NavLink, Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import Icon from './Icon';
 import Logo from './Logo';
 import { useTheme } from '../lib/theme';
@@ -9,13 +10,19 @@ import { useAuth } from '../lib/auth';
 export default function Shell({ groups, me, home = '/', children, logoutTo = '/prijava', lock = false }) {
   const { dark, toggle } = useTheme();
   const { logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname, loc.search]);
   return (
     <div className="appshell" style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' }}>
-      <aside className="side" style={{ flex: '1 1 248px', maxWidth: 264 }}>
+      <aside className={`side${open ? ' open' : ''}`} style={{ flex: '1 1 248px', maxWidth: 264 }}>
         <Link className="brand" to={home} aria-label="Vektor početna">
           <Logo size={40} />
           <span>Vektor</span>
         </Link>
+        <button type="button" className="burger" aria-label={open ? 'Zatvori meni' : 'Otvori meni'} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <Icon name={open ? 'x' : 'menu'} size={22} />
+        </button>
         <nav className="nav" aria-label="Glavni meni">
           {groups.map((g) => (
             <div key={g.title || 'g'} style={{ display: 'contents' }}>

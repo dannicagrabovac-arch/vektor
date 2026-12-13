@@ -38,13 +38,13 @@ export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = '
   };
 
   return (
-    <div style={{ height: '100vh', overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable', display: 'flex', flexWrap: 'wrap' }}>
-      <section className="brandpanel" style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 32 }}>
+    <div className="lg-root" style={{ height: '100vh', overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable', display: 'flex', flexWrap: 'wrap' }}>
+      <section className="brandpanel lg-brand" style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 32 }}>
         <a className="brand" href={import.meta.env.BASE_URL} aria-label="Vektor" style={{ padding: 0 }}>
           <Logo size={44} style={{ background: '#F2F7F7', borderRadius: 12, padding: 3 }} />
           <span style={{ color: '#FFFFFF' }}>Vektor</span>
         </a>
-        <div style={{ position: 'relative', width: '100%', maxWidth: 340, aspectRatio: '1 / 1', alignSelf: 'center', display: 'grid', placeItems: 'center' }}>
+        <div className="lg-art" style={{ position: 'relative', width: '100%', maxWidth: 340, aspectRatio: '1 / 1', alignSelf: 'center', display: 'grid', placeItems: 'center' }}>
           <div aria-hidden="true" style={{ position: 'absolute', inset: '6%', borderRadius: '50%', background: 'rgba(184,216,216,.12)', border: '2px dashed rgba(184,216,216,.28)' }} />
           <svg viewBox="0 0 340 340" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
             <path d="M58 92 l5 11 11 5 -11 5 -5 11 -5 -11 -11 -5 11 -5z" fill="#FFD9DA" />
@@ -57,13 +57,13 @@ export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = '
             <Mascot size={230} style={{ width: '100%', height: 'auto' }} />
           </div>
         </div>
-        <h2 className="tag" style={{ fontSize: 44, lineHeight: 1.05, color: '#FFFFFF' }}>
+        <h2 className="tag lg-tag" style={{ fontSize: 44, lineHeight: 1.05, color: '#FFFFFF' }}>
           Još uvek ne znaš čime želiš da se baviš?
           <br />
           <span style={{ color: '#B8D8D8' }}>Odlično, tu počinje stablo.</span>
         </h2>
       </section>
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <main className="lg-main" style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ alignSelf: 'flex-end' }}>
           <button className="ib" onClick={toggle} aria-label={dark ? 'Svetli režim' : 'Tamni režim'}>
             <Icon name={dark ? 'sun' : 'moon'} size={20} />

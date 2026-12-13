@@ -37,6 +37,8 @@ export default function TreePage() {
   const [zoom, setZoom] = useState(1);
   const [q, setQ] = useState('');
   const [sf, setSf] = useState(false);
+  const [sOpen, setSOpen] = useState(false);
+  const sRef = useRef(null);
   const [act, setAct] = useState(0);
   const [treeMenu, setTreeMenu] = useState(false);
   const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
@@ -225,7 +227,7 @@ export default function TreePage() {
         </div>
       </div>
 
-      <header className="topbar">
+      <header className={`topbar${sOpen ? ' sx' : ''}`}>
         <div className="row" style={{ gap: 12 }}>
           <button className="ib float" onClick={() => setMenu(true)} aria-label="Otvori meni" style={{ width: 48, height: 48, borderRadius: 15 }}><Icon name="menu" size={20} /></button>
           <div className="float row" style={{ gap: 10, minHeight: 48, padding: '0 16px 0 10px', borderRadius: 15 }}>
@@ -265,9 +267,10 @@ export default function TreePage() {
         </div>
         <div className="row" style={{ gap: 10, position: 'relative' }}>
           <div style={{ position: 'relative' }}>
-            <label className="inpw float" style={{ width: 240, minHeight: 48, borderRadius: 15 }}>
+            <label className="inpw float sfield" style={{ width: 240, minHeight: 48, borderRadius: 15 }}>
               <Icon name="search" />
               <input
+                ref={sRef}
                 type="search"
                 placeholder="Pretraži tačke"
                 aria-label="Pretraga tačaka"
@@ -276,7 +279,7 @@ export default function TreePage() {
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setAct(0); }}
                 onFocus={() => setSf(true)}
-                onBlur={() => setTimeout(() => setSf(false), 120)}
+                onBlur={() => setTimeout(() => { setSf(false); setSOpen(false); }, 150)}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setAct((a) => Math.min(a + 1, results.length - 1)); }
                   else if (e.key === 'ArrowUp') { e.preventDefault(); setAct((a) => Math.max(a - 1, 0)); }
@@ -300,7 +303,10 @@ export default function TreePage() {
               </div>
             )}
           </div>
-          <button className="ib float" aria-label="Obaveštenja" onClick={openBell} style={{ width: 48, height: 48, borderRadius: 15 }}>
+          <button className="ib float sbtn" aria-label="Pretraga tačaka" onClick={() => { setSOpen(true); setTimeout(() => sRef.current?.focus(), 30); }} style={{ width: 48, height: 48, borderRadius: 15 }}>
+            <Icon name="search" size={20} />
+          </button>
+          <button className="ib float bellb" aria-label="Obaveštenja" onClick={openBell} style={{ width: 48, height: 48, borderRadius: 15 }}>
             <Icon name="bell" size={20} />
             {summary?.unread > 0 && <span className="dot" />}
           </button>

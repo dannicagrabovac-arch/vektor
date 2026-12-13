@@ -492,7 +492,7 @@ function Lesson({ d, reload, toast }) {
             )}
           </div>
         </article>
-        <aside style={{ flex: '1 1 240px', maxWidth: 300, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <aside className="sidecol" style={{ flex: '1 1 240px', maxWidth: 300, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
           <nav className="card" aria-label="Sadržaj lekcije" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="eyebrow">Sadržaj</div>
             {heads.length === 0 && <span className="hint">Kratka lekcija bez poglavlja.</span>}

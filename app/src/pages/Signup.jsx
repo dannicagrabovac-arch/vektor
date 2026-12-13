@@ -62,18 +62,18 @@ export default function Signup() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap' }}>
-      <section className="brandpanel" style={{ flex: '1 1 380px', minWidth: 0, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+      <section className="brandpanel lg-brand" style={{ flex: '1 1 380px', minWidth: 0, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 28 }}>
         <a className="brand" href="/" aria-label="Vektor" style={{ padding: 0 }}>
           <Logo size={44} style={{ background: '#F2F7F7', borderRadius: 12, padding: 3 }} />
           <span style={{ color: '#FFFFFF' }}>Vektor</span>
         </a>
-        <h2 className="tag" style={{ fontSize: 40, lineHeight: 1.05, color: '#FFFFFF' }}>
+        <h2 className="tag lg-tag" style={{ fontSize: 40, lineHeight: 1.05, color: '#FFFFFF' }}>
           Počni od centra.<br />
           <span style={{ color: '#B8D8D8' }}>Stablo raste sa tobom.</span>
         </h2>
-        <p style={{ color: '#D5E8E8', fontSize: 16, maxWidth: '42ch' }}>Rešavaj zadatke koje prave pravi mentori sa fakulteta i iz firmi, i otkrij šta ti najbolje ide.</p>
+        <p className="lg-sub" style={{ color: '#D5E8E8', fontSize: 16, maxWidth: '42ch' }}>Rešavaj zadatke koje prave pravi mentori sa fakulteta i iz firmi, i otkrij šta ti najbolje ide.</p>
       </section>
-      <main style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <main className="lg-main" style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ alignSelf: 'stretch', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Link to="/prijava" className="btn sm"><Icon name="arrowLeft" /> Prijava</Link>
           <button className="ib" onClick={toggle} aria-label={dark ? 'Svetli režim' : 'Tamni režim'}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
