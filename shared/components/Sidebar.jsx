@@ -25,7 +25,7 @@ export default function Shell({ groups, me, home = '/', children, logoutTo = '/p
                   key={it.label}
                   to={it.to}
                   end={it.end}
-                  className={({ isActive }) => `navi${isActive && !it.hash ? ' on' : ''}`}
+                  className={({ isActive }) => `navi${isActive && !it.hash ? ' on' : ''}${it.sub ? ' sub' : ''}`}
                 >
                   <Icon name={it.icon} size={18} />
                   <span className="lab">{it.label}</span>

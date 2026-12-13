@@ -8,13 +8,11 @@ import { useSummary, levelText } from './StudentLayout.jsx';
 export default function StudentShell({ children }) {
   const { user } = useAuth();
   const { summary } = useSummary();
-  const cur = summary?.current;
   const groups = [
     {
       title: 'Uči',
       items: [
         { to: '/', icon: 'branch', label: 'Moje stablo', end: true },
-        { to: cur ? `/tacka/${cur.id}` : '/', icon: cur?.type === 'LESSON' ? 'book' : 'code', label: cur ? 'Trenutna tačka' : 'Trenutna tačka', hash: !cur },
       ],
     },
     {

@@ -6,7 +6,7 @@ import { useToast } from '@shared/lib/toast';
 import { fmtNum } from '@shared/lib/utils';
 import { AdminShell } from '../shells.jsx';
 
-const EMPTY = { type: 'FACULTY', name: '', city: '', email: '', website: '', description: '', allowPrivateTree: true, postsNeedApproval: false };
+const EMPTY = { type: 'FACULTY', name: '', city: '', email: '', website: '', description: '', allowPrivateTree: true, postsNeedApproval: false, treeNeedsApproval: false };
 const ini = (n) => n.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const AVC = ['n', 'p', 'g', ''];
 
@@ -49,7 +49,7 @@ export default function AdminOrgs({ openNew = false }) {
   }, [orgs, filter, q]);
 
   const openNewForm = () => { setEditId(null); setForm({ ...EMPTY }); };
-  const openEdit = (o) => { setEditId(o.id); setForm({ type: o.type, name: o.name, city: o.city || '', email: o.email, website: o.website || '', description: o.description || '', allowPrivateTree: o.allowPrivateTree, postsNeedApproval: o.postsNeedApproval }); };
+  const openEdit = (o) => { setEditId(o.id); setForm({ type: o.type, name: o.name, city: o.city || '', email: o.email, website: o.website || '', description: o.description || '', allowPrivateTree: o.allowPrivateTree, postsNeedApproval: o.postsNeedApproval, treeNeedsApproval: !!o.treeNeedsApproval }); };
   const close = () => { setForm(null); setEditId(null); if (openNew) nav('/admin/organizacije', { replace: true }); };
 
   const del = async (o) => {
@@ -64,7 +64,7 @@ export default function AdminOrgs({ openNew = false }) {
   };
 
   const topBranches = (branches || []).filter((b) => !b.parentId);
-  const modCount = mod ? mod.questions.length + mod.posts.length : 0;
+  const modCount = mod ? mod.questions.length + mod.posts.length + (mod.changes?.length || 0) : 0;
 
   return (
     <AdminShell moderation={modCount}>
@@ -198,6 +198,10 @@ function OrgModal({ form, setForm, editId, onClose, onSaved }) {
           <div className="row" style={{ flex: '1 1 240px', justifyContent: 'space-between', padding: '0 14px', borderRadius: 13, background: 'var(--surface2)', minHeight: 56 }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>Objave traže odobrenje</span>
             <button className={`toggle${form.postsNeedApproval ? ' on' : ''}`} aria-label="Objave traže odobrenje" aria-pressed={form.postsNeedApproval} onClick={() => setForm({ ...form, postsNeedApproval: !form.postsNeedApproval })}><i /></button>
+          </div>
+          <div className="row" style={{ flex: '1 1 100%', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderRadius: 13, background: 'var(--surface2)', minHeight: 56 }}>
+            <span style={{ fontWeight: 700, fontSize: 14 }}>Izmene i brisanje tačaka na opštem stablu traže odobrenje admina<br /><span className="hint" style={{ fontWeight: 500 }}>Mentori šalju zahtev, a primenjuje se tek kad ga odobriš u Moderaciji.</span></span>
+            <button className={`toggle${form.treeNeedsApproval ? ' on' : ''}`} aria-label="Izmene stabla traže odobrenje" aria-pressed={!!form.treeNeedsApproval} onClick={() => setForm({ ...form, treeNeedsApproval: !form.treeNeedsApproval })}><i /></button>
           </div>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end', gap: 10, paddingTop: 6 }}>

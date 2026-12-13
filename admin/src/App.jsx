@@ -56,6 +56,7 @@ export default function App() {
       <Route path="/admin/organizacije" element={P(['ADMIN'], <AdminOrgs />)} />
       <Route path="/admin/organizacije/nova" element={P(['ADMIN'], <AdminOrgs openNew />)} />
       <Route path="/admin/korisnici" element={P(['ADMIN'], <AdminUsers />)} />
+      <Route path="/admin/tacka/:id" element={P(['ADMIN'], <MentorNode admin />)} />
       <Route path="/admin/stablo" element={P(['ADMIN'], <AdminTree />)} />
       <Route path="/admin/moderacija" element={P(['ADMIN'], <AdminModeration />)} />
       <Route path="/admin/podesavanja" element={P(['ADMIN'], <AdminSettings />)} />

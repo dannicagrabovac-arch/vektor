@@ -386,7 +386,6 @@ export default function TreePage() {
             )}
             <nav className="nav" aria-label="Glavni meni">
               <Link className="navi on" to="/" onClick={() => setMenu(false)}><Icon name="branch" /><span className="lab">Moje stablo</span></Link>
-              {summary?.current && <Link className="navi" to={`/tacka/${summary.current.id}`}><Icon name={summary.current.type === 'LESSON' ? 'book' : 'code'} /><span className="lab">Trenutna tačka</span></Link>}
               <Link className="navi" to="/rang-lista"><Icon name="trophy" /><span className="lab">Rang lista</span></Link>
               <Link className="navi" to="/prilike"><Icon name="megaphone" /><span className="lab">Prilike</span></Link>
               <Link className="navi" to="/pitanja"><Icon name="question" /><span className="lab">Moja pitanja</span></Link>

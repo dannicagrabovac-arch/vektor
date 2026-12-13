@@ -101,9 +101,10 @@ export default function MentorOverview() {
                 </div>
               )}
               <div className="fld"><label className="lbl" htmlFor="kom">Komentar za {sel.student.split(' ')[0]}</label><textarea className="inp" id="kom" style={{ minHeight: 80 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Šta je dobro, šta da popravi…" /></div>
+              {sel.hintCost > 0 && <p className="hint">Učenik je otvorio hintove: oduzeto {sel.hintCost} XP, pa zadatak nosi {sel.xp} od {sel.xpMax} XP.</p>}
               <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                 <button className="btn" disabled={busy} onClick={() => review('return')}>Netačno · pošalji smernice</button>
-                <button className="btn pri" disabled={busy} onClick={() => review('approve')}><Icon name="check" /> Tačno · +{sel.xp} XP</button>
+                <button className="btn pri" disabled={busy} onClick={() => review('approve')}><Icon name="check" /> Tačno · +{sel.xp} XP{sel.hintCost > 0 ? ` (od ${sel.xpMax})` : ''}</button>
               </div>
             </div>
           )}

@@ -107,13 +107,25 @@ export async function latestSubmissionStatuses(userId, nodeIds, client = prisma)
   return m;
 }
 
-// ===== Hintovi: svaki otvoreni hint smanjuje XP (najviše do 70% nagrade) =====
+// ===== Hintovi: svaki otvoreni hint oduzima svoju cenu od XP zadatka =====
+// Ukupno oduzimanje ne može da pređe XP koji zadatak nosi, pa zadatak nikad ne nosi negativne poene.
 export const hintsOf = (node) => (Array.isArray(node.config?.hints) ? node.config.hints : []);
 export function xpAfterHints(node, used = []) {
   const hints = hintsOf(node);
-  const spent = [...new Set(used)].reduce((sum, i) => sum + (hints[i]?.cost || 0), 0);
-  const floor = Math.ceil(node.xp * 0.3);
-  return Math.max(Math.min(floor, node.xp), node.xp - spent);
+  const total = [...new Set(used)].reduce((sum, i) => sum + Math.max(0, hints[i]?.cost || 0), 0);
+  const spent = Math.min(Math.max(0, node.xp), total);
+  return Math.max(0, node.xp - spent);
+}
+export const hintPenalty = (node, used = []) => Math.max(0, node.xp) - xpAfterHints(node, used);
+
+export function descendantsOf(all, id) {
+  const out = [];
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const n of all) if (n.parentId === cur) { out.push(n); stack.push(n.id); }
+  }
+  return out;
 }
 
 // ===== Pozicija nove tačke na mapi (0..1000 x 0..700) =====

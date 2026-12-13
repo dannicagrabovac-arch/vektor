@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { httpError, parse, inviteData, inviteUrl, createTree, getGeneralTree, ensureOrgBranch } from '../util.js';
+import { nodeBody, applyNodeUpdate, removeNode } from './mentor.js';
 
 const router = Router();
 const isCompany = (t) => t === 'COMPANY';
@@ -15,6 +16,7 @@ const orgBody = z.object({
   description: z.string().trim().max(600).optional().default(''),
   allowPrivateTree: z.boolean().default(true),
   postsNeedApproval: z.boolean().default(false),
+  treeNeedsApproval: z.boolean().default(false),
 });
 
 async function orgRow(o) {
@@ -32,6 +34,7 @@ async function orgRow(o) {
     description: o.description,
     allowPrivateTree: o.allowPrivateTree,
     postsNeedApproval: o.postsNeedApproval,
+    treeNeedsApproval: o.treeNeedsApproval,
     status: o.status,
     mentors,
     nodes,
@@ -72,6 +75,7 @@ router.post('/orgs', async (req, res) => {
         description: d.description || null,
         allowPrivateTree: d.allowPrivateTree,
         postsNeedApproval: d.postsNeedApproval,
+        treeNeedsApproval: d.treeNeedsApproval,
         users: { create: { email: d.email, firstName: d.name, lastName: '', role: 'ORG', status: 'INVITED', ...inv } },
       },
     });
@@ -103,6 +107,7 @@ router.put('/orgs/:id', async (req, res) => {
         description: d.description || null,
         allowPrivateTree: d.allowPrivateTree,
         postsNeedApproval: d.postsNeedApproval,
+        treeNeedsApproval: d.treeNeedsApproval,
       },
     });
     if (d.email !== org.email) await tx.user.updateMany({ where: { orgId: org.id, role: 'ORG' }, data: { email: d.email } });
@@ -209,17 +214,99 @@ router.delete('/branches/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+// ===== Opšte stablo: mapa (ista kao kod mentora; admin sme sve da pomera i briše) =====
+router.get('/trees/:id/map', async (req, res) => {
+  const tree = await prisma.tree.findUnique({ where: { id: req.params.id } });
+  if (!tree || tree.kind !== 'GENERAL') throw httpError(404, 'Stablo ne postoji.');
+  const [nodes, pend] = await Promise.all([
+    prisma.node.findMany({ where: { treeId: tree.id }, include: { branch: { include: { parent: true } }, org: true } }),
+    prisma.changeRequest.findMany({ where: { status: 'PENDING', node: { treeId: tree.id } }, select: { nodeId: true, kind: true } }),
+  ]);
+  const pendMap = new Map(pend.map((r) => [r.nodeId, r.kind]));
+  const label = (b) => (b ? (b.parent ? `${b.parent.name} · ${b.name}` : b.name) : '');
+  res.json({
+    tree: { id: tree.id, name: tree.name, kind: tree.kind },
+    branches: [],
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      t: { START: 'S', LESSON: 'L', TASK: 'Z', GOAL: 'G' }[n.type],
+      x: n.x,
+      y: n.y,
+      p: n.parentId,
+      title: n.title,
+      draft: n.status !== 'PUBLISHED',
+      branchId: n.branchId,
+      br: label(n.branch),
+      org: n.org?.name || '',
+      own: true,
+      mine: false,
+      pending: pendMap.get(n.id) || null,
+    })),
+  });
+});
+
+router.put('/nodes/:id/position', async (req, res) => {
+  const d = parse(z.object({ x: z.coerce.number().min(20).max(980), y: z.coerce.number().min(20).max(680) }), req.body);
+  const cur = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!cur || cur.type === 'START') throw httpError(404, 'Tačka ne postoji.');
+  await prisma.node.update({ where: { id: cur.id }, data: { x: Math.round(d.x), y: Math.round(d.y) } });
+  res.json({ ok: true });
+});
+
+router.delete('/nodes/:id', async (req, res) => {
+  const cur = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!cur || cur.type === 'START') throw httpError(404, 'Tačka ne postoji.');
+  const r = await removeNode(cur, { cascade: req.query.cascade === '1' });
+  if (r.needsCascade) return res.status(409).json({ error: 'Tačka se račva na više tačaka. Potvrdi brisanje cele grane.', needsCascade: true, count: r.count });
+  res.json({ ok: true, deleted: r.deleted });
+});
+
+// Admin direktno uređuje sadržaj tačke (bez pomeranja na stablu)
+const nodeFields = nodeBody.omit({ treeId: true, branchId: true, afterId: true, beforeId: true });
+router.get('/nodes/:id', async (req, res) => {
+  const n = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!n || n.type === 'START') throw httpError(404, 'Tačka ne postoji.');
+  res.json({
+    node: { id: n.id, treeId: n.treeId, branchId: n.branchId, afterId: n.parentId, type: n.type, title: n.title, description: n.description, content: n.content, xp: n.xp, minutes: n.minutes, difficulty: n.difficulty, required: n.required, status: n.status, config: n.config },
+  });
+});
+router.put('/nodes/:id', async (req, res) => {
+  const d = parse(nodeFields, req.body);
+  const n = await prisma.node.findUnique({ where: { id: req.params.id } });
+  if (!n || n.type === 'START') throw httpError(404, 'Tačka ne postoji.');
+  const sum = (d.config?.hints || []).reduce((a, h) => a + h.cost, 0);
+  if (d.type === 'TASK' && sum > Math.max(0, d.xp - 1)) throw httpError(400, 'Zbir cena hintova mora da bude manji od XP zadatka (mora da ostane bar 1 XP).');
+  await prisma.node.update({
+    where: { id: n.id },
+    data: { type: d.type, status: d.status, title: d.title, description: d.description || null, content: d.content || null, xp: d.xp, minutes: d.minutes, difficulty: d.difficulty || null, required: d.required, config: d.config ?? undefined },
+  });
+  res.json({ ok: true });
+});
+
 // ===== Moderacija =====
 router.get('/moderation', async (_req, res) => {
-  const [questions, posts] = await Promise.all([
+  const [questions, posts, changes] = await Promise.all([
     prisma.question.findMany({
       where: { reported: true, status: { not: 'HIDDEN' } },
       include: { node: true, user: true },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.post.findMany({ where: { status: 'PENDING' }, include: { org: true, author: true }, orderBy: { createdAt: 'desc' } }),
+    prisma.changeRequest.findMany({ where: { status: 'PENDING' }, include: { org: true, user: true, node: true }, orderBy: { createdAt: 'asc' } }),
   ]);
+  const FIELDS = { title: 'naziv', description: 'opis', content: 'sadržaj', xp: 'XP', minutes: 'minuti', difficulty: 'težina', required: 'obaveznost', status: 'status', type: 'tip', config: 'podešavanja zadatka' };
   res.json({
+    changes: changes.map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      org: c.org.name,
+      mentor: `${c.user.firstName} ${c.user.lastName}`,
+      nodeId: c.nodeId,
+      node: c.node.title,
+      cascade: c.cascade,
+      createdAt: c.createdAt,
+      changed: c.kind === 'EDIT' ? Object.keys(FIELDS).filter((k) => JSON.stringify(c.payload?.[k] ?? null) !== JSON.stringify(c.node[k] ?? null) && !(c.payload?.[k] === '' && !c.node[k])).map((k) => FIELDS[k]) : [],
+    })),
     questions: questions.map((q) => ({ id: q.id, body: q.body, node: q.node.title, user: `${q.user.firstName} ${q.user.lastName}`, createdAt: q.createdAt })),
     posts: posts.map((p) => ({ id: p.id, title: p.title, org: p.org.name, author: p.author ? `${p.author.firstName} ${p.author.lastName}` : null, description: p.description, createdAt: p.createdAt })),
   });
@@ -228,6 +315,26 @@ router.get('/moderation', async (_req, res) => {
 router.post('/moderation/question/:id', async (req, res) => {
   const d = parse(z.object({ action: z.enum(['hide', 'dismiss']) }), req.body);
   await prisma.question.update({ where: { id: req.params.id }, data: d.action === 'hide' ? { status: 'HIDDEN', reported: false } : { reported: false } });
+  res.json({ ok: true });
+});
+
+// Zahtevi mentora za izmenu/brisanje tačaka (organizacije kojima je uključeno odobrenje admina)
+router.post('/changes/:id', async (req, res) => {
+  const d = parse(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(500).optional() }), req.body);
+  const c = await prisma.changeRequest.findUnique({ where: { id: req.params.id }, include: { node: true } });
+  if (!c || c.status !== 'PENDING') throw httpError(404, 'Zahtev ne postoji ili je već obrađen.');
+  if (d.action === 'approve') {
+    const owner = { user: { id: c.node.authorId, orgId: c.node.orgId } };
+    if (c.kind === 'EDIT') await applyNodeUpdate(owner, c.node, parse(nodeBody, c.payload));
+    else await removeNode(c.node, { cascade: c.cascade });
+  }
+  // zahtev za brisanje nestaje zajedno sa tačkom (kaskadno), pa se rezultat ne čuva ako je tačka obrisana
+  const alive = await prisma.changeRequest.findUnique({ where: { id: c.id } });
+  if (alive) await prisma.changeRequest.update({ where: { id: c.id }, data: { status: d.action === 'approve' ? 'APPROVED' : 'REJECTED', note: d.note || null, decidedAt: new Date() } });
+  const what = c.kind === 'EDIT' ? 'izmenu' : 'brisanje';
+  await prisma.notification.create({
+    data: { userId: c.userId, text: d.action === 'approve' ? `Admin je odobrio ${what} tačke „${c.nodeTitle}”.` : `Admin je odbio ${what} tačke „${c.nodeTitle}”${d.note ? `: ${d.note}` : '.'}` },
+  });
   res.json({ ok: true });
 });
 

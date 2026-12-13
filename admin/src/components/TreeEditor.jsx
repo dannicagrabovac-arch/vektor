@@ -8,7 +8,7 @@ const TAG = { S: 'Start', L: 'Lekcija', Z: 'Zadatak', G: 'Cilj' };
 
 // Mapa stabla kakvu vidi i učenik. Mentor na njoj dodaje tačke (+ na tački = novo dete, + na vezi = ubacivanje između)
 // i briše ih. onAdd({ afterId, beforeId, branchId, treeId }) — šta da se desi kad pritisne plus.
-export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = null, height = 'calc(100vh - 200px)', showEdit = true }) {
+export default function TreeEditor({ treeId, onAdd, base = '/mentor', disabledId = null, marker = null, height = 'calc(100vh - 200px)', showEdit = true }) {
   const toast = useToast();
   const [map, setMap] = useState(null);
   const [sel, setSel] = useState(null);
@@ -22,7 +22,7 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
   const ndrag = useRef(null); // pomeranje tačke
   const moved = useRef(false);
 
-  const load = useCallback(() => api.get(`/mentor/trees/${treeId}/map`).then(setMap).catch((e) => toast(e.message, 'err')), [treeId, toast]);
+  const load = useCallback(() => api.get(`${base}/trees/${treeId}/map`).then(setMap).catch((e) => toast(e.message, 'err')), [treeId, base, toast]);
   useEffect(() => {
     setMap(null);
     setSel(null);
@@ -104,7 +104,7 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
     ndrag.current = null;
     if (!d || !moved.current) return;
     try {
-      await api.put(`/mentor/nodes/${d.id}/position`, { x: d.nx, y: d.ny });
+      await api.put(`${base}/nodes/${d.id}/position`, { x: d.nx, y: d.ny });
     } catch (err) {
       toast(err.message, 'err');
       load();
@@ -138,8 +138,8 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
   const doDelete = async () => {
     setBusy(true);
     try {
-      const r = await api.del(`/mentor/nodes/${ask.n.id}${ask.cascade ? '?cascade=1' : ''}`);
-      toast(r.deleted > 1 ? `Obrisano tačaka: ${r.deleted}.` : 'Tačka je obrisana.');
+      const r = await api.del(`${base}/nodes/${ask.n.id}${ask.cascade ? '?cascade=1' : ''}`);
+      toast(r.pending ? 'Zahtev za brisanje je poslat adminu. Čeka odobrenje.' : r.deleted > 1 ? `Obrisano tačaka: ${r.deleted}.` : 'Tačka je obrisana.');
       setAsk(null);
       setSel(null);
       load();
@@ -152,6 +152,8 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
 
   if (!map || !data) return <div className="loading" style={{ minHeight: 200 }}>Učitavam stablo…</div>;
   const s = sel && data.all[sel] ? data.all[sel] : null;
+  const isAdmin = base === '/admin';
+  const approval = !!map.needsApproval && !isAdmin; // mentor: izmene i brisanje idu adminu na odobrenje
 
   return (
     <div ref={wrap} style={{ position: 'relative', height, minHeight: 360, borderRadius: 20, overflow: 'hidden', border: '1px solid var(--line)' }}>
@@ -161,7 +163,7 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
             {data.edges.map((e) => <path key={e.id} d={e.d} className="eg done" vectorEffect="non-scaling-stroke" />)}
           </svg>
           {data.edges.map((e) => {
-            const ok = e.b.own && e.b.id !== disabledId && e.a.id !== disabledId && e.b.t !== 'G';
+            const ok = !!onAdd && e.b.own && e.b.id !== disabledId && e.a.id !== disabledId && e.b.t !== 'G';
             return ok && (
               <button key={`p${e.id}`} className="te-plus edge" style={{ left: `${e.mx / 10}%`, top: `${e.my / 7}%` }} onClick={() => addBetween(e)} aria-label={`Ubaci tačku između „${e.a.title}” i „${e.b.title}”`} title="Ubaci tačku između">
                 <Icon name="plus" size={13} />
@@ -185,7 +187,8 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
                   <Icon name={n.t === 'S' ? 'flag' : n.t === 'L' ? 'book' : n.t === 'Z' ? 'code' : 'target'} size={22} />
                 </button>
                 <span className="ndl" style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }} aria-hidden="true">{n.title}{n.draft ? ' (nacrt)' : ''}</span>
-                {n.t !== 'G' && n.id !== disabledId && (
+                {n.pending && <span className="te-badge" style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }} title="Čeka odobrenje admina"><Icon name="clock" size={12} /></span>}
+                {onAdd && n.t !== 'G' && n.id !== disabledId && (
                   <button className="te-plus" style={{ left: `${n.x / 10}%`, top: `${n.y / 7}%` }} onClick={() => addChild(n)} aria-label={`Dodaj tačku posle „${n.title}”`} title="Dodaj sledeću tačku">
                     <Icon name="plus" size={14} />
                   </button>
@@ -210,18 +213,21 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
               <span className={`chip ${s.t === 'L' ? 'teal' : s.t === 'Z' ? 'out' : ''}`}>{TAG[s.t]}</span>
               {s.draft && <span className="chip">Nacrt</span>}
               {!s.own && s.t !== 'S' && <span className="chip">{s.org || 'Druga ustanova'}</span>}
+              {isAdmin && s.org && <span className="chip">{s.org}</span>}
+              {s.pending && <span className="chip pink">Čeka odobrenje admina</span>}
             </div>
             <button className="ib sm" onClick={() => setSel(null)} aria-label="Zatvori"><Icon name="x" /></button>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {s.br && <span className="eyebrow">{s.br}</span>}
             <b style={{ fontSize: 17 }}>{s.title}</b>
+            {approval && s.own && s.t !== 'S' && <span className="hint" style={{ color: 'var(--pinkInk)', fontWeight: 700 }}>Izmena i brisanje traže odobrenje admina.</span>}
             <span className="hint">Vodi ka {(data.kids[s.id] || []).length} {(data.kids[s.id] || []).length === 1 ? 'tački' : 'tačaka'}.</span>
           </div>
           <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            {s.t !== 'G' && <button className="btn sm pri" onClick={() => addChild(s)}><Icon name="plus" size={14} /> Dodaj sledeću</button>}
-            {showEdit && s.mine && (s.t === 'L' || s.t === 'Z') && <Link className="btn sm" to={`/mentor/tacka/${s.id}`}><Icon name="edit" size={14} /> Uredi</Link>}
-            {s.own && s.t !== 'S' && <button className="btn sm danger" onClick={() => askDelete(s)}><Icon name="trash" size={14} /> Obriši</button>}
+            {onAdd && s.t !== 'G' && <button className="btn sm pri" onClick={() => addChild(s)}><Icon name="plus" size={14} /> Dodaj sledeću</button>}
+            {showEdit && (isAdmin || s.mine) && (s.t === 'L' || s.t === 'Z') && <Link className="btn sm" to={`${isAdmin ? '/admin' : '/mentor'}/tacka/${s.id}`}><Icon name="edit" size={14} /> {approval ? 'Zatraži izmenu' : 'Uredi'}</Link>}
+            {s.own && s.t !== 'S' && <button className="btn sm danger" onClick={() => askDelete(s)}><Icon name="trash" size={14} /> {approval ? 'Zatraži brisanje' : 'Obriši'}</button>}
           </div>
         </section>
       )}
@@ -234,7 +240,9 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></svg>
               ) : <Icon name="trash" size={24} />}
             </div>
-            <h2 id="deltitle" style={{ fontSize: 20, fontWeight: 800 }}>{ask.cascade ? 'Briše se cela grana' : `Obrisati „${ask.n.title}”?`}</h2>
+            {approval && <span className="chip pink" style={{ alignSelf: 'flex-start' }}>Potrebno odobrenje admina</span>}
+            <h2 id="deltitle" style={{ fontSize: 20, fontWeight: 800 }}>{approval ? (ask.cascade ? 'Zatraži brisanje cele grane' : `Zatraži brisanje „${ask.n.title}”`) : ask.cascade ? 'Briše se cela grana' : `Obrisati „${ask.n.title}”?`}</h2>
+            {approval && <p style={{ fontSize: 14, fontWeight: 600 }}>Tačka se ne briše odmah. Zahtev ide adminu i brisanje se primenjuje tek kad ga odobri.</p>}
             {ask.cascade ? (
               <>
                 <p style={{ fontSize: 14.5 }}>Tačka <b>„{ask.n.title}”</b> se račva na više tačaka. Ako je obrišeš, <b>nestaje i sve što se iz nje račva</b>: ukupno <b>{ask.sub.length + 1} {ask.sub.length + 1 < 5 ? 'tačke' : 'tačaka'}</b>. Učenicima nestaje i napredak na tim tačkama. Ovo se ne može poništiti.</p>
@@ -254,7 +262,7 @@ export default function TreeEditor({ treeId, onAdd, disabledId = null, marker = 
             <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
               <button className="btn" onClick={() => setAsk(null)} disabled={busy}>Otkaži</button>
               <button className="btn pri" style={{ background: 'var(--red)', color: '#fff' }} onClick={doDelete} disabled={busy || ask.foreign}>
-                <Icon name="trash" size={15} /> {ask.cascade ? `Obriši ${ask.sub.length + 1} tačaka` : 'Obriši tačku'}
+                <Icon name="trash" size={15} /> {approval ? 'Pošalji zahtev adminu' : ask.cascade ? `Obriši ${ask.sub.length + 1} tačaka` : 'Obriši tačku'}
               </button>
             </div>
           </section>

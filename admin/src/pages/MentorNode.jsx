@@ -6,12 +6,15 @@ import Markdown from '@shared/components/Markdown';
 import { api } from '@shared/lib/api';
 import { useAuth } from '@shared/lib/auth';
 import { useToast } from '@shared/lib/toast';
-import { MentorShell } from '../shells.jsx';
+import { AdminShell, MentorShell } from '../shells.jsx';
 import TreeEditor from '../components/TreeEditor.jsx';
 
 const KINDS = [['CODE', 'Kod'], ['TEXT', 'Tekst'], ['FILE', 'Fajl']];
 
-export default function MentorNode() {
+export default function MentorNode({ admin = false }) {
+  const base = admin ? '/admin' : '/mentor';
+  const Shell = admin ? AdminShell : MentorShell;
+  const home = admin ? '/admin/stablo' : '/mentor/stablo';
   const { id } = useParams();
   const editing = !!id;
   const nav = useNavigate();
@@ -35,13 +38,14 @@ export default function MentorNode() {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   useEffect(() => {
+    if (admin) return;
     api.get('/mentor/trees').then((r) => setTrees(r.trees)).catch((e) => toast(e.message, 'err'));
-  }, [toast]);
+  }, [toast, admin]);
 
   // izmena postojeće tačke
   useEffect(() => {
     if (!editing) return;
-    api.get(`/mentor/nodes/${id}`).then(({ node: n }) => {
+    api.get(`${base}/nodes/${id}`).then(({ node: n }) => {
       const c = n.config || {};
       setPlace({ treeId: n.treeId, branchId: n.branchId, afterId: n.afterId });
       setF({
@@ -64,9 +68,9 @@ export default function MentorNode() {
   }, [trees, editing, place.treeId]);
 
   useEffect(() => {
-    if (!place.treeId) return;
+    if (admin || !place.treeId) return;
     api.get(`/mentor/trees/${place.treeId}/map`).then(setPmap).catch(() => {});
-  }, [place.treeId, place.afterId, place.beforeId]);
+  }, [admin, place.treeId, place.afterId, place.beforeId]);
   const nodeTitle = useMemo(() => Object.fromEntries((pmap?.nodes || []).map((n) => [n.id, n.t === 'S' ? 'Start' : n.title])), [pmap]);
   const marker = useMemo(() => {
     const a = pmap?.nodes.find((n) => n.id === place.afterId);
@@ -109,7 +113,8 @@ export default function MentorNode() {
 
   const save = async (status) => {
     if (f.title.trim().length < 3) return toast('Unesi naziv tačke (najmanje 3 znaka).', 'err');
-    if (!place.afterId || !place.branchId) return toast('Izaberi mesto na stablu.', 'err');
+    if (!admin && (!place.afterId || !place.branchId)) return toast('Izaberi mesto na stablu.', 'err');
+    if (hintsOver) return toast(`Zbir cena hintova (${hintTotal} XP) mora da bude manji od XP zadatka (${Number(f.xp) || 0}). Smanji cenu označenog hinta.`, 'err');
     const config =
       f.type === 'TASK'
         ? {
@@ -122,15 +127,17 @@ export default function MentorNode() {
           ? { quiz: { question: f.quizQ.trim(), options: f.quizOpts.map((o) => o.trim()).filter(Boolean), correct: Math.min(f.quizCorrect, f.quizOpts.filter((o) => o.trim()).length - 1), explain: f.quizExplain || undefined } }
           : null;
     const body = {
-      ...place, type: f.type, title: f.title.trim(), content: f.content, xp: Number(f.xp) || 0, minutes: Number(f.minutes) || 0,
+      ...(admin ? {} : place), type: f.type, title: f.title.trim(), content: f.content, xp: Number(f.xp) || 0, minutes: Number(f.minutes) || 0,
       difficulty: f.difficulty || null, required: f.required, status, config,
     };
     setBusy(true);
     try {
-      if (editing) await api.put(`/mentor/nodes/${id}`, body);
-      else await api.post('/mentor/nodes', body);
-      toast(status === 'DRAFT' ? 'Nacrt je sačuvan.' : 'Tačka je objavljena na stablu.');
-      nav('/mentor/stablo');
+      let r;
+      if (editing) r = await api.put(`${base}/nodes/${id}`, body);
+      else r = await api.post('/mentor/nodes', body);
+      if (r?.pending) toast('Izmena je poslata adminu. Čeka odobrenje pre nego što se primeni.');
+      else toast(status === 'DRAFT' ? 'Nacrt je sačuvan.' : editing ? 'Izmene su sačuvane.' : 'Tačka je objavljena na stablu.');
+      nav(home);
     } catch (e) {
       toast(e.message, 'err');
     } finally {
@@ -139,11 +146,19 @@ export default function MentorNode() {
   };
 
   const isTask = f.type === 'TASK';
+  // Zbir cena hintova mora da bude manji od XP zadatka: kad se otvore svi, mora da ostane bar 1 XP.
+  const hintLimit = Math.max(0, (Number(f.xp) || 0) - 1);
+  const hintBad = (() => {
+    let sum = 0;
+    return f.hints.map((h) => { sum += Math.max(0, Number(h.cost) || 0); return sum > hintLimit; });
+  })();
+  const hintTotal = f.hints.reduce((a, h) => a + Math.max(0, Number(h.cost) || 0), 0);
+  const hintsOver = isTask && hintBad.some(Boolean);
   const toggleKind = (k) => setF((s) => ({ ...s, kinds: s.kinds.includes(k) ? s.kinds.filter((x) => x !== k) : [...s.kinds, k] }));
 
   return (
-    <MentorShell>
-      <div className="crumbs"><Link to="/mentor">Pregled</Link><Icon name="chevronRight" size={14} /><span style={{ color: 'var(--ink)' }}>{editing ? 'Izmena tačke' : 'Nova tačka'}</span></div>
+    <Shell>
+      <div className="crumbs"><Link to={home}>{admin ? 'Opšte stablo' : 'Pregled'}</Link><Icon name="chevronRight" size={14} /><span style={{ color: 'var(--ink)' }}>{editing ? 'Izmena tačke' : 'Nova tačka'}</span></div>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h1 style={{ fontSize: 30, fontWeight: 800 }}>{editing ? 'Izmena tačke na stablu' : 'Nova tačka na stablu'}</h1>
@@ -164,6 +179,7 @@ export default function MentorNode() {
             </button>
           </div>
           <div className="fld"><label className="lbl" htmlFor="nz">Naziv</label><input className="inp" id="nz" value={f.title} onChange={set('title')} placeholder={isTask ? 'npr. Drugi najveći broj' : 'npr. Funkcije u C++'} /></div>
+          {!admin && (
           <div className="fld"><span className="lbl" id="mlbl">Mesto na stablu</span>
             <button type="button" className="place" onClick={() => setMapOpen(true)} aria-describedby="mlbl">
               <span style={{ width: 36, height: 36, borderRadius: 11, display: 'grid', placeItems: 'center', background: 'var(--tealSoft)', flex: 'none' }}><Icon name="branch" /></span>
@@ -179,6 +195,7 @@ export default function MentorNode() {
               </div>
             )}
           </div>
+          )}
 
           <div className="fld"><span className="lbl">Sadržaj</span>
             <div style={{ border: '1.5px solid var(--line)', borderRadius: 14, overflow: 'hidden', background: 'var(--surface)' }}>
@@ -223,12 +240,12 @@ export default function MentorNode() {
                 {f.hints.map((h, i) => (
                   <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
                     <textarea className="inp" aria-label={`Hint ${i + 1}`} style={{ minHeight: 56, flex: 1 }} value={h.text} onChange={(e) => setF((s) => ({ ...s, hints: s.hints.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) }))} placeholder="Tekst hinta" />
-                    <input className="inp" type="number" min="0" max="500" aria-label="Cena u XP" title="Koliko XP košta" style={{ width: 90 }} value={h.cost} onChange={(e) => setF((s) => ({ ...s, hints: s.hints.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)) }))} />
+                    <input className="inp" type="number" min="0" max="500" aria-label="Cena u XP" aria-invalid={hintBad[i]} title={hintBad[i] ? `Preko limita: svi hintovi zajedno moraju da koštaju najviše ${hintLimit} XP` : 'Koliko XP košta'} style={{ width: 90, ...(hintBad[i] ? { borderColor: 'var(--red)', background: 'var(--redSoft)', color: 'var(--redFg)', boxShadow: '0 0 0 3px rgba(239,71,111,.18)' } : {}) }} value={h.cost} onChange={(e) => setF((s) => ({ ...s, hints: s.hints.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)) }))} />
                     <button type="button" className="ib sm" aria-label="Ukloni hint" onClick={() => setF((s) => ({ ...s, hints: s.hints.filter((_, j) => j !== i) }))}><Icon name="x" /></button>
                   </div>
                 ))}
                 {f.hints.length < 6 && <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setF((s) => ({ ...s, hints: [...s.hints, { text: '', cost: 5 }] }))}><Icon name="plus" size={14} /> Dodaj hint</button>}
-                <span className="hint">Cena je u XP. Učenik uvek dobija bar 30% nagrade.</span>
+                <span className="hint">Cena je u XP i oduzima se od XP zadatka. Svi hintovi zajedno smeju da koštaju najviše {hintLimit} XP, tako da učeniku uvek ostane bar 1 XP.</span>
               </div>
               <div className="fld"><label className="lbl" htmlFor="kr">Šta proveravaš (vidi učenik) – jedna stavka po redu</label><textarea className="inp" id="kr" style={{ minHeight: 80 }} value={f.criteria} onChange={set('criteria')} placeholder={'Radi kada su svi brojevi isti.\nNe sortira ceo niz.'} /></div>
             </>
@@ -264,15 +281,15 @@ export default function MentorNode() {
             </div>
           </div>
           <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-            <Link className="btn" to="/mentor/stablo">Otkaži</Link>
+            <Link className="btn" to={home}>Otkaži</Link>
             <button className="btn" disabled={busy} onClick={() => save('DRAFT')}>Sačuvaj nacrt</button>
             <button className="btn pri" disabled={busy} onClick={() => save('PUBLISHED')}><Icon name="check" /> {editing ? 'Sačuvaj izmene' : 'Objavi tačku'}</button>
           </div>
         </section>
       </div>
 
-      {mapOpen && trees && <PickModal trees={trees} place={place} setPlace={setPlace} editingId={editing ? id : null} onClose={() => setMapOpen(false)} placeMain={placeMain} placeSub={placeSub} marker={marker} />}
-    </MentorShell>
+      {!admin && mapOpen && trees && <PickModal trees={trees} place={place} setPlace={setPlace} editingId={editing ? id : null} onClose={() => setMapOpen(false)} placeMain={placeMain} placeSub={placeSub} marker={marker} />}
+    </Shell>
   );
 }
 

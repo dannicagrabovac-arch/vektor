@@ -257,10 +257,10 @@ function Task({ d, reload, toast }) {
             <div className="row" style={{ gap: 14, padding: '14px 16px', borderRadius: 16, background: wrong ? 'var(--redSoft)' : pending ? 'var(--pink)' : 'var(--greenSoft)', color: pending ? 'var(--pinkInk)' : undefined }}>
               <span style={{ width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: wrong ? 'var(--red)' : pending ? '#F6C453' : 'var(--green)', color: pending ? '#4A3300' : '#fff', flex: 'none' }}><Icon name={wrong ? 'x' : pending ? 'clock' : 'check'} size={20} /></span>
               <div>
-                <div style={{ fontWeight: 800 }}>{done ? `Tačno! +${lastSub?.xp ?? node.xp} XP.` : wrong ? 'Mentor je ocenio rešenje kao netačno.' : 'Čeka se pregled mentora.'}</div>
+                <div style={{ fontWeight: 800 }}>{done ? `Tačno! Na ovom zadatku imaš ${d.xpEarned ?? 0} od ${d.xpMax ?? node.xp} XP.` : wrong ? 'Mentor je ocenio rešenje kao netačno.' : 'Čeka se pregled mentora.'}</div>
                 <div style={{ fontSize: 14 }}>
                   {done
-                    ? 'Poeni su ti dodati i tačka se računa kao završena.'
+                    ? `Poeni su ti dodati i tačka se računa kao završena.${d.hintCost > 0 ? ` Hintovi koje si otvorio/la oduzeli su ${d.hintCost} XP.` : ''}`
                     : wrong
                       ? 'Pročitaj smernice u komentarima, ispravi rešenje i pošalji ponovo. Možeš i da nastaviš dalje, ali poeni se ne broje dok rešenje nije tačno.'
                       : 'Možeš da izmeniš rešenje dok se ne pregleda i da nastaviš sa sledećim tačkama. Poeni se računaju tek kad mentor oceni kao tačno.'}
@@ -283,7 +283,8 @@ function Task({ d, reload, toast }) {
 
 function Hints({ d, reload, toast }) {
   const open = async (h) => {
-    if (!h.opened && h.cost > 0 && !window.confirm(`Otvaranje ovog hinta košta ${h.cost} XP. Otvoriti?`)) return;
+    const real = Math.min(h.cost, d.xpNow ?? h.cost); // ne može da se oduzme više nego što zadatak još nosi
+    if (!h.opened && real > 0 && !window.confirm(`Otvaranje ovog hinta oduzima ${real} XP (zadatak će nositi ${Math.max(0, (d.xpNow ?? 0) - real)} od ${d.xpMax} XP). Otvoriti?`)) return;
     try {
       await api.post(`/nodes/${d.node.id}/hints/${h.index}`);
       reload();
@@ -300,7 +301,7 @@ function Hints({ d, reload, toast }) {
             <><b>Hint {h.index + 1}:</b> {h.text}</>
           ) : (
             <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
-              <span>Hint {h.index + 1}{h.cost > 0 ? ` · košta ${h.cost} XP` : ' · besplatan'}</span>
+              <span>Hint {h.index + 1}{h.cost > 0 ? ` · oduzima ${Math.min(h.cost, d.xpNow ?? h.cost)} XP` : ' · besplatan'}</span>
               <button className="btn sm teal" onClick={() => open(h)}>Otvori</button>
             </div>
           )}

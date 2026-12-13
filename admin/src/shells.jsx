@@ -50,9 +50,9 @@ export function OrgShell({ children, talents = 0 }) {
           title: 'Organizacija',
           items: [
             { to: base, icon: 'grid', label: 'Pregled', end: true },
-            { to: `${base}#mentori`, icon: 'users', label: 'Mentori', hash: true },
-            { to: `${base}#stabla`, icon: 'layers', label: 'Stabla', hash: true },
-            { to: `${base}#talenti`, icon: 'star', label: 'Talenti', count: talents, hash: true },
+            { to: `${base}#mentori`, icon: 'users', label: 'Mentori', sub: true, hash: true },
+            { to: `${base}#stabla`, icon: 'layers', label: 'Stabla', sub: true, hash: true },
+            { to: `${base}#talenti`, icon: 'star', label: 'Talenti', sub: true, count: talents, hash: true },
             { to: `${base}/objave`, icon: 'megaphone', label: 'Objave' },
             { to: `${base}/profil`, icon: 'building', label: o?.type === 'FACULTY' ? 'Profil fakulteta' : 'Profil firme' },
           ],
@@ -81,11 +81,10 @@ export function MentorShell({ children, pending = 0, questions = 0 }) {
           title: 'Mentor',
           items: [
             { to: '/mentor', icon: 'grid', label: 'Pregled', end: true },
+            { to: '/mentor#resenja', icon: 'inbox', label: 'Rešenja', sub: true, count: pending, hash: true },
+            { to: '/mentor#pitanja', icon: 'question', label: 'Pitanja učenika', sub: true, count: questions, hash: true },
+            { to: '/mentor#istaknuti', icon: 'star', label: 'Istaknuti učenici', sub: true, hash: true },
             { to: '/mentor/stablo', icon: 'branch', label: 'Stablo' },
-            { to: '/mentor/nova-tacka', icon: 'plus', label: 'Nova tačka' },
-            { to: '/mentor#resenja', icon: 'inbox', label: 'Rešenja', count: pending, hash: true },
-            { to: '/mentor#pitanja', icon: 'question', label: 'Pitanja učenika', count: questions, hash: true },
-            { to: '/mentor#istaknuti', icon: 'star', label: 'Istaknuti učenici', hash: true },
           ],
         },
         {

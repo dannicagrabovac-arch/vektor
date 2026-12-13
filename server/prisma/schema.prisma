@@ -126,6 +126,7 @@ model User {
 
   @@index([role])
   @@index([orgId])
+  changeRequests ChangeRequest[]
 }
 
 model StudentProfile {
@@ -154,6 +155,8 @@ model Organization {
   logoUrl          String?
   allowPrivateTree Boolean   @default(true)
   postsNeedApproval Boolean  @default(false)
+  treeNeedsApproval Boolean  @default(false) // izmene i brisanje tačaka na opštem stablu idu adminu na odobrenje
+  changeRequests ChangeRequest[]
   status           OrgStatus @default(PENDING)
   createdAt        DateTime  @default(now())
 
@@ -258,6 +261,7 @@ model Node {
 
   @@index([treeId])
   @@index([authorId])
+  changeRequests ChangeRequest[]
 }
 
 model Progress {
@@ -395,4 +399,38 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, read])
+}
+
+enum ChangeKind {
+  EDIT
+  DELETE
+}
+
+enum ChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Zahtev mentora za izmenu/brisanje tačke na opštem stablu kad organizacija traži odobrenje admina.
+model ChangeRequest {
+  id        String       @id @default(cuid())
+  orgId     String
+  userId    String
+  nodeId    String
+  nodeTitle String
+  kind      ChangeKind
+  payload   Json?
+  cascade   Boolean      @default(false)
+  status    ChangeStatus @default(PENDING)
+  note      String?
+  createdAt DateTime     @default(now())
+  decidedAt DateTime?
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  node Node         @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([nodeId])
 }

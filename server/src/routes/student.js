@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireRole } from '../auth.js';
-import { httpError, parse, levelInfo, computeStatuses, latestSubmissionStatuses, hintsOf, xpAfterHints, awardXp, MIN_LEVEL_TO_ASK, getGeneralTree } from '../util.js';
+import { httpError, parse, levelInfo, computeStatuses, latestSubmissionStatuses, hintsOf, xpAfterHints, hintPenalty, awardXp, MIN_LEVEL_TO_ASK, getGeneralTree } from '../util.js';
 
 const router = Router();
 const S = requireRole('STUDENT');
@@ -165,6 +165,9 @@ router.get('/nodes/:id', S, async (req, res) => {
   res.json({
     hints,
     xpNow: xpAfterHints(node, used),
+    xpMax: node.xp,
+    hintCost: hintPenalty(node, used),
+    xpEarned: done ? prog?.xpAwarded ?? 0 : null,
     node: {
       id: node.id,
       type: node.type,
@@ -302,7 +305,7 @@ router.post('/nodes/:id/hints/:index', S, async (req, res) => {
     create: { userId: req.user.id, nodeId: node.id, hintsUsed: next },
     update: { hintsUsed: next },
   });
-  res.json({ text: hints[i].text, cost: hints[i].cost || 0, xpNow: xpAfterHints(node, next) });
+  res.json({ text: hints[i].text, cost: hints[i].cost || 0, xpNow: xpAfterHints(node, next), hintCost: hintPenalty(node, next) });
 });
 
 router.post('/nodes/:id/complete', S, async (req, res) => {
