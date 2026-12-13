@@ -11,11 +11,6 @@ const ROLES = [
   ['MENTOR', 'Mentor', 'star', 'Mentore dodaje njihov fakultet ili firma. Prijavi se emailom iz pozivnice.'],
   ['ORG', 'Fakultet / Firma', 'building', 'Nalog fakulteta ili firme otvara administrator platforme.'],
 ];
-const BULLETS = [
-  ['book', 'Lekcije i zadaci koje prave mentori sa fakulteta i iz pravih firmi.'],
-  ['branch', 'Stablo se grana ka onome što ti najbolje ide.'],
-  ['star', 'Mentori primećuju najbolje i pozivaju ih dalje.'],
-];
 
 // Ekran prijave iz dizajna "Prijava (svi)". Umesto maskote koristi se pravi logo Vektora.
 export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = 'STUDENT' }) {
@@ -43,7 +38,7 @@ export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = '
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexWrap: 'wrap' }}>
+    <div style={{ height: '100vh', overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable', display: 'flex', flexWrap: 'wrap' }}>
       <section className="brandpanel" style={{ flex: '1 1 460px', minWidth: 0, padding: '48px 56px', display: 'flex', flexDirection: 'column', gap: 32 }}>
         <a className="brand" href={import.meta.env.BASE_URL} aria-label="Vektor" style={{ padding: 0 }}>
           <Logo size={44} style={{ background: '#F2F7F7', borderRadius: 12, padding: 3 }} />
@@ -67,14 +62,6 @@ export default function LoginPage({ onSuccess, signupTo, notice, defaultRole = '
           <br />
           <span style={{ color: '#B8D8D8' }}>Odlično, tu počinje stablo.</span>
         </h2>
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 14, fontSize: 16, color: '#D5E8E8' }}>
-          {BULLETS.map(([ic, t]) => (
-            <li key={ic} className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
-              <span style={{ color: '#B8D8D8', marginTop: 2 }}><Icon name={ic} size={20} /></span>
-              {t}
-            </li>
-          ))}
-        </ul>
       </section>
       <main style={{ flex: '1 1 460px', minWidth: 0, padding: '40px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ alignSelf: 'flex-end' }}>
