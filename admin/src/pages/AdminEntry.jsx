@@ -49,7 +49,7 @@ export default function AdminEntry() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <h1 style={{ fontSize: 26, fontWeight: 800 }}>Pristup administratora</h1>
-          <p className="muted" style={{ fontSize: 14 }}>Unesi admin šifru. Ona se postavlja u <code>server/.env</code> kao <code>ADMIN_PASSWORD</code>.</p>
+          <p className="muted" style={{ fontSize: 14 }}>Unesi admin šifru.</p>
         </div>
         {err && <div className="errbox" role="alert">{err}</div>}
         <div className="fld">

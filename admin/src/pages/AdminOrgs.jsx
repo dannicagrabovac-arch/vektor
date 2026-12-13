@@ -37,6 +37,11 @@ export default function AdminOrgs({ openNew = false }) {
   useEffect(() => {
     load();
   }, [load]);
+  // "Nova organizacija" iz menija menja samo adresu (/nova), pa forma mora da reaguje na to
+  useEffect(() => {
+    setEditId(null);
+    setForm(openNew ? { ...EMPTY } : null);
+  }, [openNew]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -65,8 +70,7 @@ export default function AdminOrgs({ openNew = false }) {
     <AdminShell moderation={modCount}>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h1 style={{ fontSize: 30, fontWeight: 800 }}>Organizacije</h1>
-          <p className="muted">Fakulteti i firme koji imaju nalog. Samo administrator ih dodaje, menja i briše.</p>
+          <h1 style={{ fontSize: 30, fontWeight: 800 }}>Organizacija</h1>
         </div>
         <button className="btn pri" onClick={openNewForm}><Icon name="plus" /> Nova organizacija</button>
       </header>

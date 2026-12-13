@@ -14,9 +14,8 @@ export function AdminShell({ children, moderation = 0 }) {
       logoutTo="/admin"
       groups={[
         {
-          title: 'Administracija',
           items: [
-            { to: '/admin/organizacije', icon: 'building', label: 'Organizacije', end: true },
+            { to: '/admin/organizacije', icon: 'building', label: 'Organizacija', end: true },
             { to: '/admin/organizacije/nova', icon: 'plus', label: 'Nova organizacija' },
             { to: '/admin/korisnici', icon: 'users', label: 'Korisnici' },
             { to: '/admin/stablo', icon: 'branch', label: 'Opšte stablo' },
