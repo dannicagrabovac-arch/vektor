@@ -39,7 +39,7 @@ export default function AdminEntry() {
       <button className="ib" onClick={toggle} aria-label={dark ? 'Svetli režim' : 'Tamni režim'} style={{ position: 'absolute', top: 20, right: 20, background: 'rgba(255,255,255,.1)', color: '#fff' }}>
         <Icon name={dark ? 'sun' : 'moon'} size={20} />
       </button>
-      <form onSubmit={submit} className="card" style={{ width: '100%', maxWidth: 420, padding: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <form onSubmit={submit} className="card" style={{ color: 'var(--ink)', width: '100%', maxWidth: 420, padding: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div className="row" style={{ gap: 12 }}>
           <Logo size={46} />
           <div style={{ lineHeight: 1.2 }}>

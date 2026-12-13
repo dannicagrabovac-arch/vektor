@@ -2,3 +2,5 @@ Vektor/
 node_modules
 dist
 .env
+.vercel
+.env*

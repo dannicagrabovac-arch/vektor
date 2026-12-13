@@ -1,0 +1,12 @@
+{
+  "framework": null,
+  "buildCommand": "node scripts/vercel-build.js",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/uploads/(.*)", "destination": "/api/index.js" },
+    { "source": "/admin", "destination": "/admin/index.html" },
+    { "source": "/(firma|fakultet|mentor|postavi-lozinku)(/.*)?", "destination": "/admin/index.html" },
+    { "source": "/((?!admin/|assets/).*)", "destination": "/index.html" }
+  ]
+}

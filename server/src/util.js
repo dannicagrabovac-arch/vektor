@@ -239,8 +239,8 @@ export async function ensureOrgBranch(org, client = prisma) {
 export function inviteData() {
   return { inviteToken: newToken(), inviteExpires: new Date(Date.now() + 7 * 86400000) };
 }
-export function inviteUrl(token) {
-  // adresa servera se uvek gradi od PORT-a iz .env (PUBLIC_URL je samo za pravi domen u produkciji)
-  const base = (process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
+export function inviteUrl(token, req) {
+  // adresa = koren trenutne aplikacije (host sa kog stiže zahtev); PUBLIC_URL ga može zameniti
+  const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   return `${base}/postavi-lozinku/${token}`;
 }

@@ -50,7 +50,7 @@ app.use('/api', requireAuth, commonRoutes, studentRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Nepoznata ruta.' }));
 
 // ===== Statički fajlovi: otpremljeno + build obe aplikacije =====
-const uploads = path.join(root, 'uploads');
+const uploads = process.env.VERCEL ? '/tmp/uploads' : path.join(root, 'uploads');
 fs.mkdirSync(uploads, { recursive: true });
 app.use('/uploads', express.static(uploads, { index: false, setHeaders: (r) => r.setHeader('X-Content-Type-Options', 'nosniff') }));
 
@@ -76,4 +76,6 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Došlo je do greške na serveru.' });
 });
 
-app.listen(PORT, () => console.log(`Vektor server: http://localhost:${PORT}`));
+if (!process.env.VERCEL) app.listen(PORT, () => console.log(`Vektor server: http://localhost:${PORT}`));
+
+export default app;

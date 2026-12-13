@@ -167,7 +167,7 @@ router.post('/mentors', async (req, res) => {
       mentorBranches: { create: d.branchIds.map((branchId) => ({ branchId })) },
     },
   });
-  const link = inviteUrl(inv.inviteToken);
+  const link = inviteUrl(inv.inviteToken, req);
   console.log(`[pozivnica] ${d.email}: ${link}`);
   res.status(201).json({ id: m.id, inviteUrl: link });
 });
@@ -199,7 +199,7 @@ router.post('/mentors/:id/invite', async (req, res) => {
   const m = await ownMentor(req);
   const inv = inviteData();
   await prisma.user.update({ where: { id: m.id }, data: inv });
-  res.json({ inviteUrl: inviteUrl(inv.inviteToken) });
+  res.json({ inviteUrl: inviteUrl(inv.inviteToken, req) });
 });
 
 // ===== Privatno stablo =====

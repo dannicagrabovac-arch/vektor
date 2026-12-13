@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import path from 'node:path';
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
@@ -10,7 +11,8 @@ import { httpError, parse } from '../util.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
+const UPLOAD_DIR = process.env.VERCEL ? '/tmp/uploads' : path.join(__dirname, '..', '..', 'uploads');
+if (process.env.VERCEL) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // ===== Otpremanje fajlova (slike u lekcijama, rešenja učenika) =====
 const ALLOWED = new Set(['.cpp', '.c', '.h', '.py', '.java', '.js', '.txt', '.zip', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp']);

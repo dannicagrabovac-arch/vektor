@@ -85,7 +85,7 @@ router.post('/orgs', async (req, res) => {
     await ensureOrgBranch(o, tx); // glavna grana organizacije u opštem stablu
     return o;
   });
-  const link = inviteUrl(inv.inviteToken);
+  const link = inviteUrl(inv.inviteToken, req);
   console.log(`[pozivnica] ${d.email}: ${link}`);
   res.status(201).json({ org: await orgRow(org), inviteUrl: link });
 });
@@ -139,7 +139,7 @@ router.post('/orgs/:id/invite', async (req, res) => {
   if (!u) throw httpError(404, 'Nalog organizacije ne postoji.');
   const inv = inviteData();
   await prisma.user.update({ where: { id: u.id }, data: inv });
-  res.json({ inviteUrl: inviteUrl(inv.inviteToken) });
+  res.json({ inviteUrl: inviteUrl(inv.inviteToken, req) });
 });
 
 // ===== Korisnici =====
